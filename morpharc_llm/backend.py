@@ -80,6 +80,9 @@ class Session:
                 raise ValueError("different manifests or requests across ranks")
         if problem is not None:
             raise problem
+        self.activation = spec["config"].get("morpharc_swiglu", "compiled")
+        if self.activation not in ("compiled", "explicit"):
+            raise ValueError("unsupported SwiGLU implementation")
         self.plan = spec["programs"][self.rank]
         self.stage = self.plan["stage"]
         self.group = self.world
@@ -90,6 +93,7 @@ class Session:
         self.cache = {}
         self.events = []
         self.profile = False
+        self.observer = None
         self.output_rank = (l.pp - 1) * l.tp
 
     def reset(self):
@@ -114,14 +118,27 @@ class Session:
         qh, kh = m.heads // l.tp, m.kv // l.tp
         d, n = m.dim, x.shape[0]
         qkv = self.linear(x, f"{i}.qkv")
+        if m.family == "qwen2":
+            qkv = qkv + self.w[f"{i}.bias"]
         q, k, v = mx.split(qkv, [qh * d, (qh + kh) * d], axis=-1)
+
+        if self.observer:
+            for letter, value in zip("qkv", (q, k, v)):
+                self.observer.value(letter + "_proj", value)
 
         def heads(t):
             return t.reshape(1, n, -1, d).transpose(0, 2, 1, 3)
 
-        def rotate(t):
+        def rotate(t, letter):
+            t = heads(t)
+            if m.family == "qwen3":
+                t = mx.fast.rms_norm(t, self.w[f"{i}.{letter}_norm"], m.eps)
+                if self.observer:
+                    self.observer.value(
+                        letter + "_norm", t.transpose(0, 2, 1, 3).reshape(n, -1)
+                    )
             return mx.fast.rope(
-                heads(t),
+                t,
                 d,
                 traditional=False,
                 base=m.theta,
@@ -129,7 +146,12 @@ class Session:
                 offset=self.position,
             )
 
-        q, k, v = rotate(q), rotate(k), heads(v)
+        q, k, v = rotate(q, "q"), rotate(k, "k"), heads(v)
+        if self.observer:
+            for letter, value in zip("qk", (q, k)):
+                self.observer.value(
+                    letter + "_rope", value.transpose(0, 2, 1, 3).reshape(n, -1)
+                )
         end = self.position + n
         if i not in self.cache:
             self.cache[i] = tuple(
@@ -145,7 +167,10 @@ class Session:
             scale=d**-0.5,
             mask="causal" if n > 1 else None,
         )
-        return self.linear(y.transpose(0, 2, 1, 3).reshape(n, qh * d), f"{i}.out")
+        context = y.transpose(0, 2, 1, 3).reshape(n, qh * d)
+        if self.observer:
+            self.observer.value("context", context)
+        return self.linear(context, f"{i}.out")
 
     def greedy_step(self, tokens):
         if self.layout.tp == 1 or self.layout.pp > 1:
@@ -160,7 +185,12 @@ class Session:
         if any(type(t) != int or not 0 <= t < m.vocab for t in tokens):
             raise ValueError("invalid token ID")
         x = None
+        observer = self.observer
+        if observer and (greedy or self.position):
+            raise ValueError("debug capture requires a fresh full-prefix forward")
         for op in self.plan["ops"]:
+            if observer:
+                observer.begin(op)
             code, i = op["code"], op["layer"]
             if self.profile:
                 start = time.perf_counter_ns()
@@ -209,10 +239,27 @@ class Session:
                 residual = x
                 norm = "norm1" if code == "attention" else "norm2"
                 x = mx.fast.rms_norm(x, self.w[f"{i}.{norm}"], m.eps)
+                if observer:
+                    observer.value(
+                        "input_norm" if code == "attention" else "post_norm", x
+                    )
                 if code == "attention":
                     x = self.attention(x, i)
                 else:
-                    x = self.linear(swiglu(self.linear(x, f"{i}.gate_up")), f"{i}.down")
+                    pair = self.linear(x, f"{i}.gate_up")
+                    if observer:
+                        for label, part in zip(
+                            ("gate_proj", "up_proj"), mx.split(pair, 2, axis=-1)
+                        ):
+                            observer.value(label, part)
+                    if self.activation == "explicit":
+                        gate, up = mx.split(pair, 2, axis=-1)
+                        x = gate * mx.sigmoid(gate) * up
+                    else:
+                        x = swiglu(pair)
+                    if observer:
+                        observer.value("gated", x)
+                    x = self.linear(x, f"{i}.down")
             elif code == "reduce":
                 if l.pp > 1:
                     # The lazy evaluator may reorder independent zero contributions.
@@ -227,13 +274,16 @@ class Session:
             elif code == "send":
                 x = mx.distributed.send(x, op["peer"], group=self.world)
             elif code == "logits":
-                x = self.linear(
-                    mx.fast.rms_norm(x[-1:], self.w["norm"], m.eps), op["weight"]
-                ).reshape(-1)
+                last = mx.fast.rms_norm(x[-1:], self.w["norm"], m.eps)
+                if observer:
+                    observer.value("final_norm", last)
+                x = self.linear(last, op["weight"]).reshape(-1)
             elif code == "gather":
                 x = mx.distributed.all_gather(x, group=self.group)
             else:
                 raise ValueError(code)
+            if observer:
+                observer.end(x)
             if self.profile:
                 mx.eval(x)
                 self.events.append(

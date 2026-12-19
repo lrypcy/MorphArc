@@ -17,24 +17,38 @@ class Model:
     eps: float
     tied: bool
     eos: int | None
+    family: str = "llama"
+    head_dim: int | None = None
+    extra_eos: tuple[int, ...] = ()
 
     @property
     def dim(self):
-        return self.hidden // self.heads
+        return self.head_dim or self.hidden // self.heads
+
+    @property
+    def q_width(self):
+        return self.heads * self.dim
 
     @classmethod
     def parse(cls, d):
+        family = d["model_type"]
         if (
-            d["model_type"] != "llama"
+            family not in ("llama", "qwen2", "qwen3")
+            or d.get("use_sliding_window")
+            or (
+                d.get("sliding_window")
+                and (family == "llama" or d.get("use_sliding_window") is not False)
+            )
+            or d.get("use_mrope")
+            or any(t != "full_attention" for t in d.get("layer_types") or [])
+            or (family != "qwen2" and d.get("attention_bias"))
             or d.get("hidden_act", "silu") != "silu"
             or any(
                 d.get(k)
                 for k in (
                     "rope_scaling",
                     "rope_interleaved",
-                    "attention_bias",
                     "mlp_bias",
-                    "sliding_window",
                     "quantization_config",
                     "rope_parameters",
                 )
@@ -42,8 +56,14 @@ class Model:
             or d.get("partial_rotary_factor", 1) != 1
         ):
             raise ValueError(
-                "requires dense Llama with unscaled, split-half RoPE, SiLU and no bias"
+                "requires dense Llama, Qwen2 or Qwen3 with full attention, split-half RoPE and SiLU"
             )
+        eos = d.get("eos_token_id")
+        stops = d.get("generation_eos", [])
+        if not isinstance(stops, list) or any(
+            type(x) != int or not 0 <= x < d["vocab_size"] for x in stops
+        ):
+            raise ValueError("invalid generation EOS")
         m = cls(
             d["hidden_size"],
             d["intermediate_size"],
@@ -55,7 +75,10 @@ class Model:
             d.get("rope_theta", 10000.0),
             d["rms_norm_eps"],
             d.get("tie_word_embeddings", False),
-            d.get("eos_token_id"),
+            eos,
+            family,
+            d.get("head_dim") if family == "qwen3" else None,
+            tuple(x for x in stops if x != eos),
         )
         if any(
             type(v) != int or v < 1
@@ -63,7 +86,8 @@ class Model:
         ):
             raise ValueError("non-positive or non-integral dimension")
         if (
-            m.hidden % m.heads
+            (m.head_dim is not None and (type(m.head_dim) != int or m.head_dim <= 0))
+            or (m.head_dim is None and m.hidden % m.heads)
             or m.heads % m.kv
             or m.dim % 2
             or d.get("head_dim", m.dim) != m.dim
@@ -131,7 +155,7 @@ class Layout:
         if self.precision not in ("fp32", "fp16", "int4"):
             raise ValueError("unsupported precision")
         if self.precision == "int4" and any(
-            x % 64 for x in (m.hidden, m.hidden // self.tp, m.ffn // self.tp)
+            x % 64 for x in (m.hidden, m.q_width // self.tp, m.ffn // self.tp)
         ):
             raise ValueError("INT4 projection input shards must align to groups of 64")
 
@@ -186,13 +210,13 @@ def lower(m, l, rank):
     width = 4 if l.precision == "fp32" else 2
     size = 0
 
-    def bind(dest, *parts):
+    def bind(dest, *parts, suffix=".weight"):
         nonlocal size
         weights[dest] = []
         for name, shape, axis in parts:
             step = 0 if axis is None else shape[axis] // l.tp
             weights[dest].append(
-                Slice(name + ".weight", shape, axis, t * step, (t + 1) * step)
+                Slice(name + suffix, shape, axis, t * step, (t + 1) * step)
             )
             elems = math.prod(shape) // (1 if axis is None else l.tp)
             if l.quantized(dest):
@@ -219,9 +243,18 @@ def lower(m, l, rank):
         bind(f"{i}.norm2", (src + "post_attention_layernorm", (h,), None))
         bind(
             f"{i}.qkv",
-            *((a + c + "_proj", (n, h), 0) for c, n in zip("qkv", (h, k, k))),
+            *((a + c + "_proj", (n, h), 0) for c, n in zip("qkv", (m.q_width, k, k))),
         )
-        bind(f"{i}.out", (a + "o_proj", (h, h), 1))
+        if m.family == "qwen2":
+            bind(
+                f"{i}.bias",
+                *((a + c + "_proj", (n,), 0) for c, n in zip("qkv", (m.q_width, k, k))),
+                suffix=".bias",
+            )
+        if m.family == "qwen3":
+            for c in "qk":
+                bind(f"{i}.{c}_norm", (a + c + "_norm", (m.dim,), None))
+        bind(f"{i}.out", (a + "o_proj", (h, m.q_width), 1))
         bind(f"{i}.gate_up", (b + "gate_proj", (f, h), 0), (b + "up_proj", (f, h), 0))
         bind(f"{i}.down", (b + "down_proj", (h, f), 1))
         for code in ("attention", "swiglu"):

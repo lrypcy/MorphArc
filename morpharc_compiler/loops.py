@@ -23,10 +23,18 @@ class Schedule:
 
 
 class Emitter:
-    def __init__(self, graph, schedule):
+    def __init__(self, graph, schedule, *, capture=False):
         self.g = graph
         self.schedule = schedule
-        self.mem = f"memref<{graph.total}xf32>"
+        self.total = graph.total
+        self.snapshots = {}
+        if capture:
+            for name, *_ in graph.nodes:
+                self.snapshots[name] = self.total
+                self.total += graph.size(name)
+            if self.total > 2**28:
+                raise MemoryError("debug arena exceeds 1 GiB")
+        self.mem = f"memref<{self.total}xf32>"
         self.lines = []
         self.constants = {}
         self.seq = 0
@@ -142,6 +150,14 @@ class Emitter:
             else:
                 self.elementwise(out, op, a, rest[0] if rest else None, i, n)
             self.lines.append("}")
+            if out in self.snapshots:
+                j = self.loop(m * n)
+                src = self.idx("addi", self.constant(self.g.offset[out]), j)
+                dest = self.idx("addi", self.constant(self.snapshots[out]), j)
+                val = self.emit(f"memref.load %arena[{src}] : {self.mem}")
+                self.lines.extend(
+                    [f"memref.store {val}, %arena[{dest}] : {self.mem}", "}"]
+                )
         return "\n".join(
             [
                 "module {",
@@ -161,12 +177,13 @@ class Emitter:
 
 
 class LoopExecutable:
-    def __init__(self, graph, schedule=Schedule(), root=BUILD):
+    def __init__(self, graph, schedule=Schedule(), root=BUILD, *, capture=False):
         self.graph = graph
         self.schedule = schedule
         Path(root).mkdir(exist_ok=True, parents=True)
         self.path = Path(tempfile.mkdtemp(dir=root)).resolve()
-        (self.path / "loops.mlir").write_text(Emitter(graph, schedule).build())
+        self.emitter = Emitter(graph, schedule, capture=capture)
+        (self.path / "loops.mlir").write_text(self.emitter.build())
         commands = [
             [
                 "mlir-opt",
@@ -200,13 +217,18 @@ class LoopExecutable:
         self.fn.argtypes = [ctypes.c_void_p]
         self.fn.restype = None
 
-    def run(self, data):
+    def run(self, data, *, snapshots=None):
         g = self.graph
         validate_inputs(g, data)
-        arena = np.empty(g.total, np.float32)
+        arena = np.empty(self.emitter.total, np.float32)
         for name, x in data.items():
             off = g.offset[name]
             arena[off : off + x.size] = x.ravel()
         self.fn(arena.ctypes.data)
+        if snapshots is not None:
+            for name, base in self.emitter.snapshots.items():
+                snapshots[name] = (
+                    arena[base : base + g.size(name)].reshape(g.shapes[name]).copy()
+                )
         off = g.offset[g.output]
         return arena[off : off + g.size(g.output)].reshape(g.shapes[g.output]).copy()

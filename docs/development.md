@@ -1,0 +1,32 @@
+# Model development workflow
+
+The coding agent maintains the design, implementation and test evidence together. Start from the [repository instructions](https://github.com/lrypcy/MorphArc/blob/main/AGENTS.md). Work through these steps for each new architecture or edit.
+
+## Specify the contract
+
+Identify the source revision, architecture tag, tensor names, shapes, precision, tokenizer and supported targets. Describe the transformation, which values may change and which must remain invariant. Include version handling, memory estimates, unsupported variants and an acceptance test before editing implementation code.
+
+## Build a minimal case
+
+Use a small, seeded checkpoint or matrix graph to expose the missing behavior. Include invalid dimensions, missing weights and rejection of incompatible formats. For distributed changes reconstruct slices and compare ordered collectives across ranks. Give failures a named test.
+
+## Implement and review
+
+Keep graph and decoder frontends separate. Start with shape rules, then implement lowering, execution and a numerical oracle. Check the effects on packing, KV capacity, precision, rank placement and deployment. Document when an edit intentionally changes semantics. Recompile from a clean source. Retain the original bundle until comparison succeeds.
+
+## Verify and document
+
+Use the [graph debugger](debugging.md) to localize the first divergent tensor. Use [framework parity](parity.md) for independent reference checks and rank communication. Run the [test guide](testing.md). Report measurements with the command, hardware, source revision, warmups, repeats, threshold and worst observed error. Distinguish smoke responses from logit parity. Record failed or untested cases. Add new pages to mkdocs.yml and run a strict build. The local site and the repository read the same Markdown.
+
+## Run the documentation site
+
+From the repository root, skip the first two commands if build/docs311 already contains MkDocs Material. Otherwise, use uv to create a local environment.
+
+```bash
+uv venv --python 3.11 build/docs311
+uv pip install --python build/docs311/bin/python mkdocs==1.6.1 mkdocs-material==9.7.1
+build/docs311/bin/mkdocs build --strict
+build/docs311/bin/mkdocs serve --dev-addr 127.0.0.1:8765
+```
+
+Open [the local documentation](http://127.0.0.1:8765/). The server binds to loopback and rebuilds when Markdown changes. Use Ctrl+C to stop it. Static output is under build/site.

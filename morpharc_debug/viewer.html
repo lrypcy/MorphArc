@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MorphArc · Graph inspector</title>
+<style>
+:root{color-scheme:light;--paper:#fff;--bg:#f4f7f8;--ink:#192f3d;--muted:#506675;--line:#d5dfe4;--accent:#006b71;--soft:#daeeef;--hot:#a93811;--warm:#fff1e6;--dot:#c4d2d9;--shadow:#20314215;--grid:#e4ecef}
+:root.dark{color-scheme:dark;--paper:#172630;--bg:#101d26;--ink:#e6f0f4;--muted:#b2c7d0;--line:#3b505c;--accent:#79dcd9;--soft:#22454a;--hot:#ffae82;--warm:#503227;--dot:#566975;--shadow:#050b1140;--grid:#263943}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:6px;min-height:34px;padding:5px 11px}
+button,select{cursor:pointer}button:hover{background:var(--soft)}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus,select:focus{outline:3px solid #139fa8;outline-offset:2px}
+::selection{color:var(--ink);background:var(--soft)}
+header,nav,.controls,.row,.tabs,.split,.legend{display:flex;align-items:center;gap:10px}
+header{background:#243e50;color:white;padding:13px 24px;flex-wrap:wrap}
+header b{font-size:18px;letter-spacing:-.5px}header span{color:#d0e2eb}header .filename{margin-left:14px;border-left:1px solid #738997;padding-left:18px;color:white}
+#theme{margin-left:auto;background:transparent;color:white;border-color:#78909c}
+nav{padding:12px 24px;justify-content:space-between;background:var(--paper);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs{gap:3px;background:var(--bg);padding:3px;border-radius:8px;border:1px solid var(--line)}
+.tabs button{font-weight:550;color:var(--muted);background:transparent;border:0}
+.tabs [aria-pressed=true]{color:var(--ink);background:var(--paper);box-shadow:0 1px 5px var(--shadow)}
+.controls{flex-wrap:wrap}#search{width:180px}#first{background:var(--accent);color:var(--paper);border-color:var(--accent);font-weight:600}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;max-width:1780px;margin:auto}
+section{min-width:0;padding:20px 24px}aside{background:var(--paper);border-left:1px solid var(--line);padding:22px;min-width:0;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}h1{font-size:22px;letter-spacing:-.6px}h2{font-size:17px}h3{font-size:14px;margin:18px 0 7px}p,small,.muted{color:var(--muted)}
+.split{justify-content:space-between;flex-wrap:wrap}#subtitle{margin:4px 0 16px}
+#view{background:var(--paper);border:1px solid var(--line);border-radius:8px;overflow:auto;max-height:calc(100vh - 263px);min-height:335px}
+#detail{position:sticky;top:15px}
+#detail h2{font:600 15px/1.5 ui-monospace,monospace;margin-bottom:6px}
+.detailrow{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+.detailrow span{color:var(--muted)}.detailrow b{text-align:right;font-weight:550}
+.jump{display:block;text-align:left;max-width:100%;padding:4px 0;color:var(--accent);background:none;border:0;font:13px ui-monospace,monospace;overflow-wrap:anywhere;min-height:26px}
+.warn{color:var(--hot);font-weight:600}.pass{color:var(--accent);font-weight:600}
+.legend{font-size:12px;color:var(--muted);flex-wrap:wrap;margin-top:12px}.swatch{width:16px;height:12px;display:inline-block;vertical-align:middle;border-radius:2px;margin-right:4px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;white-space:nowrap}th,td{text-align:right;border-bottom:1px solid var(--line);padding:7px 10px}
+th{position:sticky;top:0;z-index:1;background:var(--bg);color:var(--muted);font-size:12px;font-weight:550}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover,tbody tr.active{background:var(--soft)}td button{font:12px ui-monospace,monospace;border:0;background:none;min-height:22px;padding:0;text-align:left;color:var(--accent)}
+.heat{min-width:660px;padding:7px 10px 12px;border-spacing:3px 2px;table-layout:fixed}
+.heat td,.heat th{border:none;padding:0;text-align:center}.heat td:first-child,.heat th:first-child{width:64px;text-align:left}
+.heat td button{min-height:14px}.heat th{height:88px;vertical-align:bottom;background:var(--paper);font-size:11px}
+.heat th span{writing-mode:vertical-rl;transform:rotate(180deg);padding:5px 0}
+.cell{border:0;display:block;min-height:13px;width:100%;height:clamp(13px,calc((100vh - 480px) / 24),23px);border-radius:3px;position:relative}
+.cell.selected{outline:2px solid var(--ink);outline-offset:1px;z-index:1}
+.cell.edited:after{content:'';display:block;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(45deg);width:8px;height:8px;background:white;border:1px solid #76351e}
+.ends{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}.ends button{font:12px ui-monospace,monospace}
+.selected,.active{background:var(--soft);color:var(--accent)}
+#layerbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+#layerbar[hidden],.legend[hidden],#first[hidden],#compare[hidden]{display:none}
+.dag{position:relative;min-width:100%;background:radial-gradient(var(--dot) .8px, transparent .9px) 0 0/17px 17px}
+.dag svg{position:absolute;inset:0}.vertex{position:absolute;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;background:var(--paper);box-shadow:0 2px 3px var(--shadow);font:600 13px ui-monospace,monospace;border-color:var(--dot);white-space:nowrap;overflow:hidden}
+.vertex small{font:11px ui-monospace,monospace;margin-top:4px}.vertex.selected{outline:2px solid var(--accent);background:var(--soft)}
+.vertex.changed{border-left:5px solid var(--hot)}
+#searchwrap{position:relative}#results{position:absolute;top:40px;left:0;z-index:9;background:var(--paper);width:min(320px,86vw);max-height:340px;overflow:auto;box-shadow:0 6px 24px var(--shadow);border:1px solid var(--line);padding:8px;border-radius:7px}
+#results button{width:100%;text-align:left;border:0;font:13px ui-monospace,monospace}
+#notice{margin-top:16px;font-size:12px}code{font-family:ui-monospace,monospace}#openLayer{margin-top:12px;width:100%}
+@media(max-width:1000px){main{grid-template-columns:1fr}aside{border:0;border-top:1px solid var(--line)}#view{max-height:65vh}#detail{position:static}header,nav,section,aside{padding:14px}#search{width:155px}}
+@media(max-width:570px){header .filename{order:4;width:100%;margin:0;padding:0;border:0}header b{font-size:16px}.tabs{width:100%}.tabs button{flex:1;padding:4px}#view{max-height:54vh}h1{font-size:20px}.controls{gap:7px}.heat{min-width:710px}#results{left:-5px}}
+.tabs{flex-wrap:wrap}.empty{padding:14px}.transfer{width:100%;min-width:145px;text-align:left;padding:4px 0}
+.events th{text-align:left}.events td:first-child{position:sticky;left:0;background:var(--paper)}.transfer small{display:block;padding:2px 0;font:12px/1.5 -apple-system,sans-serif}.transfer span{display:block;background:var(--accent);height:4px;margin-top:5px}
+#rank[hidden]{display:none}.heat{min-width:840px}
+@media(max-width:640px){.tabs button{white-space:nowrap}.controls{max-width:100%}#rank{max-width:100%}}
+</style>
+<header><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9 14 2l12 7-12 7ZM2 14l12 7 12-7M2 19l12 7 12-7"/></svg><b>MorphArc</b><span>Graph inspector</span><span class="filename" id="model"></span><button id="theme">Dark mode</button></header>
+<nav><div class="tabs" aria-label="Display mode"><button>Overview</button><button>Layer graph</button><button>Node table</button></div>
+<div class="controls"><div id="searchwrap"><input type="search" id="search" placeholder="Find a node…" aria-label="Search nodes" autocomplete="off"><div id="results" hidden></div></div>
+<select hidden id="rank" aria-label="Rank graph"></select><select id="compare" aria-label="Comparison"></select><button id="first">First difference ↗</button></div></nav>
+<main><section><div class="split"><h1 id="title"></h1><span id="status"></span></div><p id="subtitle"></p>
+<div id="layerbar" hidden><select id="layer" aria-label="Layer"></select><button id="minus" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="plus" aria-label="Zoom in">+</button><span id="zoom"></span></div>
+<div id="view"></div><div class="legend" id="legend"></div><p id="notice"></p></section>
+<aside><div id="detail" aria-live="polite"></div></aside></main>
+<script type="application/json" id="model-data">/*MODEL_DATA*/</script>
+<script>
+"use strict";
+const globalGraph=JSON.parse(document.getElementById("model-data").textContent);
+let data=globalGraph;
+const $=id=>document.getElementById(id);
+const replacements=new Map(Object.entries(data.changes));
+const editedNodes=data.editedNodes ?? data.nodes.map(n=>replacements.get(n.name)??n);
+let nodes=data.nodes, byName=new Map(nodes.map(n=>[n.name,n]));
+let layers=[...new Set(nodes.map(n=>n.layer).filter(i=>i!=null))], tabs=[...document.querySelectorAll(".tabs button")];
+let stats=new Map(data.before.map(n=>[n.name,n])), editedStats=new Map(data.after.map(n=>[n.name,n]));
+let selection=nodes[0],mode=0,scale=1;
+const short=n=>n.name.replace(/^layers\.\d+\./,"");
+const num=x=>x==null?"—":x===0?"0":Number(x).toPrecision(4);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const btn=(text,fn,cls)=>{let b=el("button",text,cls);b.onclick=fn;return b};
+const root=$("view"),report=()=>data.comparisons[$("compare").value],metric=n=>report()?.metrics[n.name];
+const changed=n=>metric(n)&&(!metric(n).finite||metric(n).relative_l2>report().limit);
+const isEdited=()=>$("compare").value==="Edited CPU";
+function changeComparison(){
+ nodes=isEdited()?editedNodes:data.nodes;
+ byName=new Map(nodes.map(n=>[n.name,n]));
+ selection=byName.get(selection.name)??nodes[0];
+ $("results").hidden=true;
+ $("search").value="";
+ render(true);
+}
+const color=n=>{
+ const m=metric(n);
+ if(!report())return "var(--soft)";
+ if(!m)return "var(--grid)";
+ if(!changed(n))return "#74b8bc";
+ return !m.finite||m.relative_l2>=Math.max(.1,report().limit*5)?"#bc4821":m.relative_l2>=Math.max(.01,report().limit*2)?"#e8824a":"#f5bb75";
+};
+function choose(node,go=mode,center=true){
+ selection=node;
+ if(go!==mode||center){mode=go;render(center)}
+ else{highlight();detail();if(window.innerWidth<1000)$("detail").scrollIntoView({block:"nearest"})}
+}
+function highlight(){
+ root.querySelectorAll("[data-node]").forEach(e=>{
+  const sel=e.dataset.node===selection.name;e.classList.toggle("selected",sel);
+  if(e.tagName==="BUTTON")e.setAttribute("aria-pressed",sel);
+ });
+}
+function detailsRow(box,label,value,cls){
+ const row=el("div",null,"detailrow");row.append(el("span",label),el("b",value,cls));box.append(row);
+}
+function detail(){
+ const d=$("detail"),n=selection,m=metric(n),replacement=$("compare").value==="Edit" && replacements.get(n.name);
+ d.replaceChildren(el("h2",n.name),el("p",replacement && n.op!==replacement.op?n.op+" → "+replacement.op:n.op,replacement?"warn":"muted"));
+ detailsRow(d,"Output",n.shape.join(" × ")+" · "+n.dtype);
+ for(const [k,v] of Object.entries(n.attrs)){
+   const updated=replacement && replacement.attrs[k]!==v;
+   detailsRow(d,k,updated?v+" → "+replacement.attrs[k]:String(v),updated?"warn":"");
+ }
+ if(mode!==1){let b=btn("Open in layer graph →",()=>choose(n,1));b.id="openLayer";d.append(b)}
+ if(report()){
+  d.append(el("h3",$("compare").value+" comparison"));
+  if(m?.finite){detailsRow(d,"Relative L2",num(m.relative_l2),changed(n)?"warn":"pass");detailsRow(d,"Max absolute",num(m.max_abs));detailsRow(d,"Cosine",num(m.cosine))}
+  else d.append(el("p",m?"Nonfinite tensor":"No separate observation on both paths."));
+ }
+ const a=stats.get(n.name),b=editedStats.get(n.name);
+ if(report()?.output.finite){
+   detailsRow(d,"Output top-1",report().output.top1==null?"—":report().output.top1?"Match":"Mismatch");
+   detailsRow(d,"Output top-"+report().output.k+" overlap",report().output.topk_overlap==null?"—":(report().output.topk_overlap*100).toFixed(0)+"%");
+ }
+ if(m?.index){
+  detailsRow(d,"Peak error index",m.index.join(", "));
+  detailsRow(d,"Reference",num(m.reference));
+  detailsRow(d,"Observed",num(m.actual));
+ }
+ if(a){
+  d.append(el("h3",globalGraph.parity?"Observed tensor":b?"Interpreter · original → edited":"Interpreter"));
+  for(const k of ["min","max","mean","nan","inf","us"])if(k in a)detailsRow(d,k==="us"?"Time (µs)":k,num(a[k])+(b?" → "+num(b[k]):""));
+ }
+ for(const [title,list] of [["Inputs",n.inputs],["Consumers",nodes.filter(o=>o.inputs.includes(n.name)).map(o=>o.name)]]){
+  if(list.length){d.append(el("h3",title));for(const name of list)d.append(btn(name,()=>choose(byName.get(name),1),"jump"))}
+ }
+}
+function overview(){
+ if(!layers.length){drawGraph(nodes);return}
+ const extra=el("div",null,"ends");
+ for(const n of nodes.filter(n=>n.layer==null)){
+  let b=btn(n.name,()=>choose(n,0,false));b.dataset.node=n.name;extra.append(b)
+ }
+ root.append(extra);
+ const table=el("table",null,"heat"),head=table.createTHead().insertRow(),body=table.createTBody();
+ head.append(el("th","Layer"));
+ const names=[...new Set(nodes.filter(n=>n.layer!=null).map(short))];
+ for(const name of names){let th=el("th");th.append(el("span",name.replace("attention_residual","residual").replace("probabilities","softmax")));head.append(th)}
+ for(const i of layers){
+  const r=body.insertRow(),group=nodes.filter(n=>n.layer===i);
+  r.insertCell().append(btn(String(i).padStart(2,"0")+" →",()=>choose(group[0],1)));
+  for(const name of names){
+   const td=r.insertCell(),n=group.find(x=>short(x)===name);if(!n)continue;
+   const c=btn("",()=>choose(n,0,false),"cell"+(replacements.has(n.name)?" edited":""));
+   c.dataset.node=n.name;c.style.background=color(n);c.title=n.name+" · "+n.op+" · L2 "+num(metric(n)?.relative_l2);
+   c.setAttribute("aria-label",c.title);c.ondblclick=()=>choose(n,1);td.append(c);
+  }
+ }
+ root.append(table);
+}
+function drawGraph(group){
+ const index=new Set(group.map(n=>n.name));
+ const external=[...new Set(group.flatMap(n=>n.inputs).filter(k=>!index.has(k)))].map(k=>byName.get(k));
+ const present=[...external,...group],depth=new Map(),rows=[];
+ for(const n of present){
+  const level=Math.max(-1,...n.inputs.map(k=>depth.get(k)??-1))+1;
+  depth.set(n.name,level);(rows[level]??=[]).push(n)
+ }
+ const width=Math.max(500,...rows.map(r=>r.length*190)),height=rows.length*98+30;
+ const holder=el("div"),canvas=el("div",null,"dag");
+ holder.style.cssText="position:relative;overflow:hidden;margin:auto;width:"+width*scale+"px;height:"+height*scale+"px";
+ canvas.style.cssText="width:"+width+"px;height:"+height+"px;transform-origin:0 0;transform:scale("+scale+")";
+ const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("width",width);svg.setAttribute("height",height);
+ svg.innerHTML='<defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--muted)"/></marker></defs>';
+ canvas.append(svg);
+ const pos=new Map();
+ rows.forEach((row,y)=>row.forEach((n,j)=>{
+  const x=(j+1)*width/(row.length+1),top=18+y*98;
+  const cx=row.length===1?x:width/2+(j-(row.length-1)/2)*184;
+  pos.set(n.name,[cx,top]);
+  const v=btn("",()=>choose(n,1,false),"vertex"+(changed(n)?" changed":""));
+  v.style.cssText="width:168px;height:60px;left:"+(cx-84)+"px;top:"+top+"px";
+  v.dataset.node=n.name;v.title=n.name;v.append(el("span",index.has(n.name)?short(n):n.name),el("small",n.op+" · "+n.shape.join("×")));
+  canvas.append(v)
+ }));
+ for(const n of present)for(const source of n.inputs){
+  if(!pos.has(source))continue;
+  const [a,b]=pos.get(source),[x,y]=pos.get(n.name),line=document.createElementNS(svg.namespaceURI,"path");
+  const bypass=y-b>100,edge=a<=x?8:width-8;
+  line.setAttribute("d",bypass?"M"+a+" "+(b+60)+" V"+(b+76)+" H"+edge+" V"+(y-17)+" H"+x+" V"+(y-3):"M"+a+" "+(b+60)+" C"+a+" "+(b+82)+" "+x+" "+(y-26)+" "+x+" "+(y-3));
+  line.setAttribute("stroke","var(--muted)");line.setAttribute("fill","none");line.setAttribute("stroke-width","1.5");line.setAttribute("marker-end","url(#arrow)");svg.append(line)
+ }
+ holder.append(canvas);root.append(holder);$("zoom").textContent=Math.round(scale*100)+"%";
+}
+function tableView(){
+ const table=el("table"),head=table.createTHead().insertRow(),body=table.createTBody();
+ for(const t of ["Node","Operation","Shape","Min","Max","Mean","Relative L2"])head.append(el("th",t));
+ for(const n of nodes){
+  const r=body.insertRow(),s=(isEdited()?editedStats:stats).get(n.name);r.dataset.node=n.name;
+  r.insertCell().append(btn(n.name,()=>choose(n,2,false)));
+  for(const v of [n.op,n.shape.join("×"),num(s?.min),num(s?.max),num(s?.mean),num(metric(n)?.relative_l2)])r.insertCell().textContent=v;
+  if(changed(n))r.lastChild.className="warn"
+ }
+ root.append(table)
+}
+function render(center=false){
+ tabs.forEach((b,i)=>b.setAttribute("aria-pressed",i===mode));
+ const r=report(),l=selection.layer;
+ $("first").hidden=!r;$("first").disabled=!r?.first_difference;
+ $("first").textContent=r?.first_difference?"First difference ↗":"No difference above limit";
+ $("title").textContent=mode===0?"Model overview":mode===1?(l==null?"Model boundaries":"Layer "+l):"All nodes";
+ $("status").textContent=r?(r.passed?"Within tolerance":r.first_difference?"First difference · "+r.first_difference:"Output mismatch"):"";
+ $("status").className=r?.passed?"pass":"warn";
+ $("subtitle").textContent=(layers.length?layers.length+" layers  ·  ":"")+nodes.length+" nodes"+(r?"  ·  "+r.compared+" compared  ·  Relative L2 limit "+r.limit+"  ·  Output "+num(r.output.relative_l2):"");
+ $("layerbar").hidden=mode!==1&&!(!layers.length&&mode===0);$("layer").hidden=!layers.length;$("layer").value=String(l);
+ root.replaceChildren();
+ if(globalGraph.parity){
+  const s=globalGraph.parity;
+  const alerts=Object.values(r.metrics).filter(v=>!v.finite||v.relative_l2>r.limit).length;
+  $("status").textContent=(s.passed?"Passed":"Failed")+" · "+alerts+" node alerts";
+  $("status").className=s.passed&&!alerts?"pass":"warn";
+ }
+ if(mode===0)overview();
+ if(mode===1)drawGraph(nodes.filter(n=>n.layer===l));
+ if(mode===2)tableView();
+ highlight();detail();
+ const legend=$("legend");legend.replaceChildren();legend.hidden=!r||mode!==0||!layers.length;
+ if(!legend.hidden)for(const [c,t] of [["#74b8bc","Within limit"],["#f5bb75","Above limit"],["#e8824a","≥ "+Math.max(.01,r.limit*2)],["#bc4821","≥ "+Math.max(.1,r.limit*5)],["var(--grid)","Unpaired"]]){
+ const sw=el("span",null,"swatch");sw.style.background=c;legend.append(sw,el("span",t))}
+ $("notice").textContent=mode===0&&layers.length?"Select a cell to inspect it. Double-click to open its layer. A diamond marks an edited operation.":mode===1?"Select an operation to follow its inputs and consumers.":"Select a node name to inspect its data.";
+ if(globalGraph.parity){
+   if(mode===0)$("notice").textContent="Select a cell for tensor details. Gray marks a missing comparison.";
+   if(mode===3)parityTable();
+   if(mode===4)communication();
+ }
+ if(center){
+ const item=root.querySelector(".selected");
+ if(item){
+   const pos=item.getBoundingClientRect(),frame=root.getBoundingClientRect();
+   root.scrollTop+=(pos.top+pos.height/2)-(frame.top+frame.height/2);
+   root.scrollLeft+=(pos.left+pos.width/2)-(frame.left+frame.width/2);
+ }
+}
+}
+tabs.forEach((b,i)=>b.onclick=()=>choose(selection,i));
+$("model").textContent=data.name;
+for(const key of Object.keys(data.comparisons))$("compare").add(new Option(key,key));
+$("compare").hidden=!$("compare").options.length;$("compare").onchange=changeComparison;
+$("first").onclick=()=>choose(byName.get(report().first_difference),1);
+$("layer").add(new Option("Input / output","null"));
+for(const i of layers)$("layer").add(new Option("Layer "+i,i));
+$("layer").onchange=e=>choose(nodes.find(n=>String(n.layer)===e.target.value),1);
+$("theme").onclick=()=>{$("theme").textContent=document.documentElement.classList.toggle("dark")?"Light mode":"Dark mode"};
+$("minus").onclick=()=>{scale=Math.max(.3,scale-.15);render(true)};
+$("plus").onclick=()=>{scale=Math.min(2,scale+.15);render(true)};
+$("fit").onclick=()=>{const canvas=root.querySelector(".dag");scale=Math.min(1,(root.clientWidth-4)/canvas.offsetWidth);render(true)};
+$("search").oninput=e=>{
+ const text=e.target.value.toLowerCase().trim(),box=$("results");box.replaceChildren();box.hidden=!text;
+ const found=nodes.filter(n=>(n.name+" "+n.op+" "+(replacements.get(n.name)?.op??"")).toLowerCase().includes(text)).slice(0,40);
+ for(const n of found)box.append(btn(n.name,()=>{box.hidden=true;$("search").value="";choose(n,1)}));
+ if(!found.length)box.textContent="No match. Try q_proj or activation."
+};
+$("search").onkeydown=e=>{if(e.key==="Enter")$("results").querySelector("button")?.click();if(e.key==="Escape")$("results").hidden=true};
+document.addEventListener("click",e=>{if(!e.target.closest("#searchwrap"))$("results").hidden=true});
+/*PARITY_VIEW*/
+selection=byName.get(report()?.first_difference)||nodes.find(n=>n.layer===0)||nodes[0];
+render();
+</script>
+</html>

@@ -7,11 +7,15 @@ from .compiler import digest, read_plan
 
 
 def symbol(model, layout):
-    key = json.dumps([vars(model), vars(layout)], sort_keys=True).encode()
+    fields = vars(model).copy()
+    if model.family == "llama":
+        for name in ("family", "head_dim", "extra_eos"):
+            fields.pop(name)
+    key = json.dumps([fields, vars(layout)], sort_keys=True).encode()
     return "step_" + hashlib.sha256(key).hexdigest()[:20]
 
 
-def emit(m, l, program, offsets):
+def emit(m, l, program, offsets, *, relu_layers=()):
     ptr = "!llvm.ptr"
     types = {k: ptr for k in ("x", "w", "cache", "logits")}
     types.update(token="i64", pos="i64", eps="f32", theta="f32")
@@ -44,13 +48,17 @@ def emit(m, l, program, offsets):
             call("embed", "x", "w", offsets["embed"], "token", h)
         elif code == "attention":
             call(
-                "attention",
+                "attention_v2",
                 "x",
                 "w",
                 "cache",
                 offsets[f"{i}.norm1"],
                 offsets[f"{i}.qkv"],
                 offsets[f"{i}.out"],
+                offsets.get(f"{i}.bias", 0),
+                offsets.get(f"{i}.q_norm", 0),
+                offsets.get(f"{i}.k_norm", 0),
+                m.q_width,
                 i,
                 "pos",
                 l.capacity,
@@ -62,7 +70,7 @@ def emit(m, l, program, offsets):
             )
         elif code == "swiglu":
             call(
-                "ffn",
+                "ffn_relu" if i in relu_layers else "ffn",
                 "x",
                 "w",
                 offsets[f"{i}.norm2"],
@@ -90,9 +98,6 @@ def emit(m, l, program, offsets):
 
 
 def compile_cpu(folder, model, layout, program, source):
-    build = Path(
-        os.getenv("MORPH_BUILD", Path(__file__).resolve().parents[1] / "build")
-    ).resolve()
     offsets = {}
     with (folder / "weights.bin").open("wb") as file:
         for key, parts in program.weights.items():
@@ -101,14 +106,30 @@ def compile_cpu(folder, model, layout, program, source):
                 source.read(part.source, part).tofile(file)
         if file.tell() != program.weight_bytes:
             raise ValueError("incorrect CPU weight layout")
-    (folder / "decoder.mlir").write_text(emit(model, layout, program, offsets))
+    build_code(folder, emit(model, layout, program, offsets))
+
+
+def build_code(folder, mlir, *, debug=False):
+    build = Path(
+        os.getenv("MORPH_BUILD", Path(__file__).resolve().parents[1] / "build")
+    ).resolve()
+    (folder / "decoder.mlir").write_text(mlir)
+    kernels = (
+        [
+            "-std=c++20",
+            "-DMORPHARC_TRACE",
+            str(Path(__file__).resolve().parents[1] / "src/decoder.cpp"),
+        ]
+        if debug
+        else [str(build / "libmorph.a")]
+    )
     link = [
         "clang++",
         "-O3",
         "-shared",
         "-fPIC",
         "decoder.ll",
-        str(build / "libmorph.a"),
+        *kernels,
         "-o",
         "decoder.so",
     ]
@@ -158,13 +179,16 @@ class NativeSession:
         self.weights = np.memmap(folder / "weights.bin", dtype=np.float32, mode="r")
         if self.weights.nbytes != prog["weight_bytes"]:
             raise ValueError("invalid weights length")
-        self.cache = np.empty(prog["kv_bytes"] // 4, np.float32)
+        self.bind(folder, m, self.layout, prog["kv_bytes"])
+
+    def bind(self, folder, m, layout, kv_bytes):
+        self.m, self.layout = m, layout
+        self.cache = np.empty(kv_bytes // 4, np.float32)
         self.scratch = np.empty(
-            2 * m.hidden + max(2 * m.hidden + 2 * m.kv * m.dim, 2 * m.ffn), np.float32
+            2 * m.hidden + max(2 * m.q_width + 2 * m.kv * m.dim, 2 * m.ffn), np.float32
         )
-        self.step = getattr(
-            ctypes.CDLL(str(folder / "decoder.so")), symbol(m, self.layout)
-        )
+        self.library = ctypes.CDLL(str(folder / "decoder.so"))
+        self.step = getattr(self.library, symbol(m, self.layout))
         self.step.argtypes = (
             [ctypes.c_void_p] * 4 + [ctypes.c_int64] * 2 + [ctypes.c_float] * 2
         )

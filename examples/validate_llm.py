@@ -1,6 +1,6 @@
 """Build and compare SmolLM2 variants. Run from MorphArc, on a Metal host."""
 
-import argparse, json, subprocess, sys, hashlib, platform, os, signal
+import argparse, json, subprocess, sys, hashlib, platform, os, signal, shlex
 from contextlib import suppress
 from pathlib import Path
 
@@ -15,7 +15,7 @@ CASES = [
 ]
 
 
-def invoke(n, action, folder, *args):
+def invoke(n, action, folder, *args, echo=False):
     cmd = [sys.executable, "-m", "morpharc_llm", action, str(folder), *map(str, args)]
     if n > 1:
         cmd = [
@@ -31,6 +31,8 @@ def invoke(n, action, folder, *args):
             *cmd[1:],
             "--distributed",
         ]
+    if echo:
+        print("$", shlex.join(cmd), flush=True)
     # Keep local Ring workers in a private group so a timeout cleans up the launch.
     with subprocess.Popen(
         cmd,

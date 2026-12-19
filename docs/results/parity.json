@@ -1,0 +1,310 @@
+{
+  "chip": "Apple M1 Pro",
+  "physical_chips": 1,
+  "mlx": "0.31.0",
+  "ids": [
+    785,
+    6722,
+    315,
+    9625,
+    374
+  ],
+  "cases": {
+    "qwen25-tp2": {
+      "model": "Qwen2.5-0.5B",
+      "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+      "framework": "Qwen2ForCausalLM \u00b7 torch 2.10.0 \u00b7 Transformers 5.21.0.dev0 \u00b7 FP32",
+      "precision": "fp16",
+      "tp": 2,
+      "pp": 1,
+      "capacity": 512,
+      "limit": 0.02,
+      "aligned": 316,
+      "unpaired": 120,
+      "alerts": 17,
+      "first": "layers.21.output",
+      "worst_node": "layers.22.context",
+      "worst_node_l2": 0.051021180323485696,
+      "logit_l2": 0.0025713813476990616,
+      "logit_max_abs": 0.045934438705444336,
+      "cosine": 0.9999966990600256,
+      "kl": 3.322351399024639e-05,
+      "top1": true,
+      "top5_overlap": 1.0,
+      "cached_l2": [
+        0.01723619277780819,
+        0.006096282516702054,
+        0.003212206282968117,
+        0.0035592438582711773,
+        0.002121550166679578
+      ],
+      "cached_top1_matches": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "stage": 0,
+          "lane": 0,
+          "nodes": 414,
+          "communication": 50,
+          "logical_bytes": 590976
+        },
+        {
+          "rank": 1,
+          "stage": 0,
+          "lane": 1,
+          "nodes": 414,
+          "communication": 50,
+          "logical_bytes": 590976
+        }
+      ]
+    },
+    "qwen25-fp32": {
+      "model": "Qwen2.5-0.5B",
+      "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+      "framework": "Qwen2ForCausalLM \u00b7 torch 2.10.0 \u00b7 Transformers 5.21.0.dev0 \u00b7 FP32",
+      "precision": "fp32",
+      "tp": 2,
+      "pp": 1,
+      "capacity": 32,
+      "limit": 0.001,
+      "aligned": 316,
+      "unpaired": 120,
+      "alerts": 0,
+      "first": null,
+      "worst_node": "layers.22.context",
+      "worst_node_l2": 2.4952808047550422e-05,
+      "logit_l2": 5.747234558810368e-06,
+      "logit_max_abs": 9.965896606445312e-05,
+      "cosine": 0.9999999999834845,
+      "kl": 4.152225945549568e-10,
+      "top1": true,
+      "top5_overlap": 1.0,
+      "cached_l2": [
+        7.722413588844567e-06,
+        5.062283267681992e-06,
+        3.9270980769586535e-06,
+        4.535462182334769e-06,
+        4.536065525982129e-06
+      ],
+      "cached_top1_matches": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "stage": 0,
+          "lane": 0,
+          "nodes": 414,
+          "communication": 50,
+          "logical_bytes": 1181952
+        },
+        {
+          "rank": 1,
+          "stage": 0,
+          "lane": 1,
+          "nodes": 414,
+          "communication": 50,
+          "logical_bytes": 1181952
+        }
+      ]
+    },
+    "qwen3": {
+      "model": "Qwen3-1.7B",
+      "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "framework": "Qwen3ForCausalLM \u00b7 torch 2.10.0 \u00b7 Transformers 5.21.0.dev0 \u00b7 FP32",
+      "precision": "fp16",
+      "tp": 1,
+      "pp": 1,
+      "capacity": 1024,
+      "limit": 0.02,
+      "aligned": 424,
+      "unpaired": 140,
+      "alerts": 0,
+      "first": null,
+      "worst_node": "layers.27.output",
+      "worst_node_l2": 0.004673363355331118,
+      "logit_l2": 0.0014135490774005576,
+      "logit_max_abs": 0.022977828979492188,
+      "cosine": 0.9999995344780844,
+      "kl": 7.248477050367046e-06,
+      "top1": true,
+      "top5_overlap": 1.0,
+      "cached_l2": [
+        0.012328870492845354,
+        0.0009107515890185692,
+        0.0007790567359563697,
+        0.0008190897574662532,
+        0.0010415528969119506
+      ],
+      "cached_top1_matches": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "stage": 0,
+          "lane": 0,
+          "nodes": 480,
+          "communication": 0,
+          "logical_bytes": 0
+        }
+      ]
+    },
+    "qwen3-tp2": {
+      "model": "Qwen3-1.7B",
+      "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      "framework": "Qwen3ForCausalLM \u00b7 torch 2.10.0 \u00b7 Transformers 5.21.0.dev0 \u00b7 FP32",
+      "precision": "fp16",
+      "tp": 2,
+      "pp": 1,
+      "capacity": 32,
+      "limit": 0.02,
+      "aligned": 424,
+      "unpaired": 140,
+      "alerts": 0,
+      "first": null,
+      "worst_node": "layers.27.output",
+      "worst_node_l2": 0.007395106869249746,
+      "logit_l2": 0.0018231597285827898,
+      "logit_max_abs": 0.02840900421142578,
+      "cosine": 0.999999374975873,
+      "kl": 4.7437214013690396e-06,
+      "top1": true,
+      "top5_overlap": 1.0,
+      "cached_l2": [
+        0.01981454329462862,
+        0.001186324892930142,
+        0.0011327576188801078,
+        0.0016235234183525587,
+        0.0011447966506309827
+      ],
+      "cached_top1_matches": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "stage": 0,
+          "lane": 0,
+          "nodes": 538,
+          "communication": 58,
+          "logical_bytes": 1319296
+        },
+        {
+          "rank": 1,
+          "stage": 0,
+          "lane": 1,
+          "nodes": 538,
+          "communication": 58,
+          "logical_bytes": 1319296
+        }
+      ]
+    },
+    "qwen25-pp2": {
+      "model": "Qwen2.5-0.5B",
+      "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+      "framework": "Qwen2ForCausalLM \u00b7 torch 2.10.0 \u00b7 Transformers 5.21.0.dev0 \u00b7 FP32",
+      "precision": "fp16",
+      "tp": 1,
+      "pp": 2,
+      "capacity": 32,
+      "limit": 0.02,
+      "aligned": 316,
+      "unpaired": 120,
+      "alerts": 5,
+      "first": "layers.22.context",
+      "worst_node": "layers.22.context",
+      "worst_node_l2": 0.03452842082471966,
+      "logit_l2": 0.002374238057110713,
+      "logit_max_abs": 0.04739856719970703,
+      "cosine": 0.9999975643511334,
+      "kl": 2.0546995061904594e-05,
+      "top1": true,
+      "top5_overlap": 1.0,
+      "cached_l2": [
+        0.010881775160793968,
+        0.003999887085645334,
+        0.0026109974328313024,
+        0.002548087921169453,
+        0.0019359909004958067
+      ],
+      "cached_top1_matches": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "stage": 0,
+          "lane": 0,
+          "nodes": 183,
+          "communication": 1,
+          "logical_bytes": 8960
+        },
+        {
+          "rank": 1,
+          "stage": 1,
+          "lane": 0,
+          "nodes": 183,
+          "communication": 1,
+          "logical_bytes": 8960
+        }
+      ]
+    },
+    "qwen25-hybrid": {
+      "model": "Qwen2.5-0.5B",
+      "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+      "framework": "Qwen2ForCausalLM \u00b7 torch 2.10.0 \u00b7 Transformers 5.21.0.dev0 \u00b7 FP32",
+      "precision": "fp16",
+      "tp": 2,
+      "pp": 2,
+      "capacity": 32,
+      "limit": 0.02,
+      "aligned": 316,
+      "unpaired": 120,
+      "alerts": 17,
+      "first": "layers.21.output",
+      "worst_node": "layers.22.context",
+      "worst_node_l2": 0.051021180323485696,
+      "logit_l2": 0.0025713813476990616,
+      "logit_max_abs": 0.045934438705444336,
+      "cosine": 0.9999966990600256,
+      "kl": 3.322351399024639e-05,
+      "top1": true,
+      "top5_overlap": 1.0,
+      "cached_l2": [
+        0.01723619277780819,
+        0.006096282516702054,
+        0.003212206282968117,
+        0.0035592438582711773,
+        0.002121550166679578
+      ],
+      "cached_top1_matches": 5,
+      "ranks": [
+        {
+          "rank": 0,
+          "stage": 0,
+          "lane": 0,
+          "nodes": 281,
+          "communication": 50,
+          "logical_bytes": 590976
+        },
+        {
+          "rank": 1,
+          "stage": 0,
+          "lane": 1,
+          "nodes": 281,
+          "communication": 50,
+          "logical_bytes": 590976
+        },
+        {
+          "rank": 2,
+          "stage": 1,
+          "lane": 0,
+          "nodes": 281,
+          "communication": 50,
+          "logical_bytes": 590976
+        },
+        {
+          "rank": 3,
+          "stage": 1,
+          "lane": 1,
+          "nodes": 281,
+          "communication": 50,
+          "logical_bytes": 590976
+        }
+      ]
+    }
+  }
+}

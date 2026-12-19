@@ -1,6 +1,6 @@
 """Read only the slices needed by the current rank, never deserialize Python objects."""
 
-import json, math, struct
+import json, math, struct, re
 from pathlib import Path
 import numpy as np
 
@@ -15,7 +15,19 @@ class Checkpoint:
         self.entries = {}
         for file in sorted(set(mapping.values()) if mapping else ["model.safetensors"]):
             p = (root / file).resolve()
-            if p.parent != root or p.suffix != ".safetensors":
+            # HF snapshots link to a repository-local or shared content store.
+            repo = root.parent.parent
+            cached = (
+                root.parent.name == "snapshots"
+                and repo.name.startswith("models--")
+                and re.fullmatch("[0-9a-f]{64}", p.name)
+                and p.parent in (repo / "blobs", repo.parent / "blobs" / p.name[:2])
+            )
+            if (
+                Path(file).name != file
+                or not file.endswith(".safetensors")
+                or (p.parent != root and not cached)
+            ):
                 raise ValueError("invalid shard path")
             length = p.stat().st_size
             with p.open("rb") as f:
@@ -49,11 +61,13 @@ class Checkpoint:
         if mapping is not None and set(mapping) != set(self.entries):
             raise ValueError("missing indexed tensor")
 
-    def read(self, name, part=None):
+    def read(self, name, part=None, *, rows=None):
         p, offset, shape, dtype, dt = self.entries[name]
         a = np.memmap(p, mode="r", dtype=dtype, offset=offset, shape=shape)
         if part:
             a = part.select(a)
+        if rows is not None:
+            a = a[rows]
         if dt == "BF16":
             return (a.astype(np.uint32) << 16).view(np.float32)
         return np.asarray(a, dtype=np.float32)

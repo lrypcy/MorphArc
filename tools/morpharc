@@ -1,0 +1,3 @@
+#!/bin/sh
+ROOT=$(cd "$(dirname "$0")/.." && pwd) || exit 1
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m morpharc_debug.cli "$@"

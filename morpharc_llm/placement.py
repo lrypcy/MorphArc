@@ -27,7 +27,7 @@ def place(m, layout, devices):
     prefix = [0]
     for i in range(m.layers):
         count = (
-            2 * m.hidden * (m.hidden + m.kv * m.dim) // layout.tp
+            2 * m.hidden * (m.q_width + m.kv * m.dim) // layout.tp
             + 3 * m.hidden * m.ffn // layout.tp
         )
         projections = (
@@ -35,7 +35,12 @@ def place(m, layout, devices):
             if layout.quantized(f"{i}.qkv")
             else count * width
         )
-        prefix.append(prefix[-1] + projections + 2 * m.hidden * width + kv)
+        extra = {
+            "llama": 0,
+            "qwen2": (m.q_width + 2 * m.kv * m.dim) // layout.tp,
+            "qwen3": 2 * m.dim,
+        }[m.family]
+        prefix.append(prefix[-1] + projections + (2 * m.hidden + extra) * width + kv)
     # dp[end] stores the best bottleneck score for [0,end) and the cut path.
     dp = {0: (0.0, ())}
     for stage in range(layout.pp):

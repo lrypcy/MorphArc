@@ -19,7 +19,7 @@ def open_session(folder, distributed, request):
     return MetalSession(folder, distributed, request)
 
 
-def prompt(folder, ids, text):
+def prompt(folder, ids, text, chat=None, system=None):
     if ids is not None:
         return [int(t) for t in ids.split(",")], None
     from .tokenizer import ByteBPE
@@ -33,6 +33,11 @@ def prompt(folder, ids, text):
     ):
         raise ValueError("tokenizer integrity failure")
     codec = ByteBPE(path)
+    if chat is not None:
+        family = json.loads((path.parent / "manifest.json").read_text())["config"][
+            "model_type"
+        ]
+        return codec.chat(chat, family, system), codec
     return codec.encode(text), codec
 
 
@@ -60,7 +65,7 @@ def generate(session, ids, steps, chunk):
             out.append(session.choose(session.forward(batch)))
         now = time.perf_counter_ns()
         timings.append((now - start) / 1e6)
-        if out[-1] == session.m.eos:
+        if out[-1] == session.m.eos or out[-1] in session.m.extra_eos:
             break
         start = now
     return out, timings
@@ -68,7 +73,7 @@ def generate(session, ids, steps, chunk):
 
 def run(args):
 
-    ids, codec = prompt(args.folder, args.ids, args.prompt)
+    ids, codec = prompt(args.folder, args.ids, args.prompt, args.chat, args.system)
     s = open_session(
         args.folder,
         args.distributed,
@@ -140,6 +145,9 @@ def verify(args):
             outputs.append((s.position, np.array(logits).astype("f")))
     if s.rank != s.output_rank:
         return
+    layout = s.layout
+    # The oracle no longer needs the device weights or KV cache.
+    del s
     ref = Reference(args.source)
     expected = {}
     errors = []
@@ -156,12 +164,12 @@ def verify(args):
             )
         )
         matches += int(out.argmax() == truth.argmax())
-    limit = {"fp32": 0.001, "fp16": 0.02, "int4": 0.35}[s.layout.precision]
+    limit = {"fp32": 0.001, "fp16": 0.02, "int4": 0.35}[layout.precision]
     maximum, relative = np.max(errors, axis=0)
     print(
         json.dumps(
             dict(
-                layout=vars(s.layout),
+                layout=vars(layout),
                 checks=len(errors),
                 max_abs=maximum,
                 max_relative_l2=relative,

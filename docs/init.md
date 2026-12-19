@@ -1,10 +1,10 @@
 # MorphArc compiler guide
 
-Start with the [build and smoke tests](../README.md). MorphArc has two compilation units. A matrix graph produces an executable for one set of shapes. A decoder checkpoint produces one program per rank and a shared manifest. These frontends have separate IRs and validation paths.
+Start with the [build and smoke tests](index.md). MorphArc has two compilation units. A matrix graph produces an executable for one set of shapes. A decoder checkpoint produces one program per rank and a shared manifest. These frontends have separate IRs and validation paths.
 
 ## Matrix source and specialization
 
-A [matrix graph](../examples/mlp.json) declares ordered inputs, a topologically ordered list of SSA definitions and one computed output. Each definition has the form `[result, opcode, operand, ...]`. Input order determines native arena offsets. Weights are ordinary inputs. The ABI uses row-major FP32 matrices. Bind positive integer dimensions explicitly with `--bind` or let the engine infer them from arrays.
+A matrix graph (`examples/mlp.json`) declares ordered inputs, a topologically ordered list of SSA definitions and one computed output. Each definition has the form `[result, opcode, operand, ...]`. Input order determines native arena offsets. Weights are ordinary inputs. The ABI uses row-major FP32 matrices. Bind positive integer dimensions explicitly with `--bind` or let the engine infer them from arrays.
 
 | Operation | Contract |
 | --- | --- |
@@ -32,7 +32,7 @@ Repeated symbols require equal dimensions. The engine serializes cache misses an
 
 ## IR and passes
 
-1. `Dialect.define` registers a named expansion with a fixed operand count. An expansion can only use its operands and previously emitted values. See [the built-in dialect](../morpharc_compiler/ir.py).
+1. `Dialect.define` registers a named expansion with a fixed operand count. An expansion can only use its operands and previously emitted values. See the built-in dialect (`morpharc_compiler/ir.py`).
 2. Graph construction checks definitions, arity, use order, shapes and the output before pruning dead instructions. `Module` exposes typed values, use counts and versioned JSON. Load snapshots with `Module.loads`.
 3. `Pipeline.run` eliminates repeated expressions, fuses single-use producers and coalesces adjacent free arena slots. It verifies each stage and preserves the input order, output name and shape. Register custom transformations with `Pipeline.register(name, transform)`. The transform receives an isolated Graph and returns a Graph. A signature check alone cannot establish numerical equivalence.
 4. The CLI checks the final output against the original expanded graph. Pass snapshots record graph size, arena bytes and elapsed microseconds. The planner allocates a result before retiring its operands and chooses the smallest fitting free interval. Each native call owns its arena, capped at 1 GiB.

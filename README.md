@@ -1,8 +1,16 @@
 # MorphArc
 
-MorphArc is an experimental AI compiler for Apple Silicon. It compiles FP32 matrix programs to native CPU code, Metal kernel calls or portable register bytecode. Its decoder compiler turns Llama checkpoints into executable rank plans with tensor and pipeline parallelism.
+MorphArc is an experimental AI compiler for Apple Silicon. It compiles FP32 matrix programs to native CPU code, Metal kernel calls or portable register bytecode. Its decoder compiler turns dense Llama and Qwen checkpoints into executable rank plans with tensor and pipeline parallelism.
 
 Start with the [compiler and runtime guide](docs/init.md). See [decoder deployment](docs/llm.md) for checkpoint requirements and [validation results](docs/status.md) for measurements and limits. The distributed tests use multiple processes on one physical chip.
+
+## Documentation
+
+Open the [guide](docs/index.md), [interactive graph debugger](docs/debugging.md), [model editing and ONNX export](docs/editing.md), [development workflow](docs/development.md) or [validation results](docs/testing.md). To use search and section navigation, [run the local MkDocs site](docs/development.md#run-the-documentation-site).
+
+## Compare Qwen with PyTorch
+
+Use the [framework parity guide](docs/parity.md) to capture Metal activations, inspect rank graphs, follow collectives and verify cached predictions against a local Transformers checkpoint. Run `tools/morpharc parity --help` for options.
 
 ## Build
 
@@ -25,6 +33,15 @@ python3 -m morpharc_compiler examples/dynamic.json --bind B=7 --target vm --work
 ```
 
 Inspect `module.json`, `program.marc`, `output.npy` and `report.json` in the output directory. The report includes pass snapshots and the path to any native code. Use `--inputs file.npz` to supply named matrices instead of seeded data.
+
+## Run the local Qwen checks
+
+The [Qwen deployment guide](docs/qwen.md) lists the three local snapshots, targets and expected answers. With those checkpoints already in the Hugging Face cache, run the first command to compile and validate them. For an existing deployment, run just the second command.
+
+```bash
+python3 examples/validate_qwen.py
+python3 examples/qwen_smoke.py
+```
 
 ## Compile a decoder
 

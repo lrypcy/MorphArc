@@ -1,0 +1,55 @@
+site_name: MorphArc
+site_description: Compiler design, model development and validation on Apple Silicon
+site_dir: build/site
+use_directory_urls: false
+theme:
+  name: material
+  font: false
+  icon:
+    logo: material/layers-triple
+  palette:
+    - scheme: default
+      primary: blue grey
+      accent: deep orange
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - scheme: slate
+      primary: blue grey
+      accent: orange
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.tracking
+    - search.highlight
+    - search.suggest
+    - content.code.copy
+plugins:
+  - search
+markdown_extensions:
+  - tables
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - toc:
+      permalink: true
+nav:
+  - Start here: index.md
+  - Design:
+      - Graph compiler: init.md
+      - Decoder and parallelism: llm.md
+      - Editing and ONNX: editing.md
+  - Development:
+      - Agent workflow: development.md
+      - Qwen deployment: qwen.md
+      - Graph debugger: debugging.md
+      - Framework parity and ranks: parity.md
+  - Testing:
+      - Validation guide: testing.md
+      - Performance data: status.md

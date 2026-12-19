@@ -11,12 +11,24 @@ class Reference:
     def __init__(self, root):
         self.m = Model.parse(json.loads((Path(root) / "config.json").read_text()))
         source = Checkpoint(root)
-        self.weights = {k: source.read(k) for k in source.entries}
+        # Stream large checkpoints layer by layer to bound peak validation memory.
+        self.source = source
+        self.weights = (
+            {} if self.m.hidden >= 1536 else {k: source.read(k) for k in source.entries}
+        )
 
     def forward(self, ids):
         m = self.m
-        w = self.weights
-        x = w["model.embed_tokens.weight"][ids]
+
+        def weight(key):
+            return self.weights[key] if key in self.weights else self.source.read(key)
+
+        embed = "model.embed_tokens.weight"
+        x = (
+            self.weights[embed][ids]
+            if self.weights
+            else self.source.read(embed, rows=ids)
+        )
         n = len(ids)
         phase = np.outer(
             np.arange(n), m.theta ** (-np.arange(0, m.dim, 2) / m.dim)
@@ -36,7 +48,7 @@ class Reference:
             return (
                 a
                 / np.sqrt(np.mean(a * a, axis=-1, keepdims=True) + m.eps)
-                * w[key + ".weight"]
+                * weight(key + ".weight")
             )
 
         for i in range(m.layers):
@@ -44,11 +56,14 @@ class Reference:
             z = norm(x, p + "input_layernorm")
 
             def proj(letter):
-                return (
-                    (z @ w[p + "self_attn." + letter + "_proj.weight"].T)
-                    .reshape(n, -1, m.dim)
-                    .transpose(1, 0, 2)
-                )
+                prefix = p + "self_attn." + letter
+                a = z @ weight(prefix + "_proj.weight").T
+                if m.family == "qwen2":
+                    a += weight(prefix + "_proj.bias")
+                a = a.reshape(n, -1, m.dim)
+                if m.family == "qwen3" and letter != "v":
+                    a = norm(a, prefix + "_norm")
+                return a.transpose(1, 0, 2)
 
             q, k, v = rotary(proj("q")), rotary(proj("k")), proj("v")
             k, v = (np.repeat(a, m.heads // m.kv, axis=0) for a in (k, v))
@@ -58,15 +73,24 @@ class Reference:
             out = (probs / probs.sum(axis=-1, keepdims=True)) @ v
             x = (
                 x
-                + out.transpose(1, 0, 2).reshape(n, m.hidden)
-                @ w[p + "self_attn.o_proj.weight"].T
+                + out.transpose(1, 0, 2).reshape(n, m.q_width)
+                @ weight(p + "self_attn.o_proj.weight").T
             )
             z = norm(x, p + "post_attention_layernorm")
-            gate = z @ w[p + "mlp.gate_proj.weight"].T
-            up = z @ w[p + "mlp.up_proj.weight"].T
+            gate = z @ weight(p + "mlp.gate_proj.weight").T
+            up = z @ weight(p + "mlp.up_proj.weight").T
             x = (
                 x
-                + ((gate / (1 + np.exp(-gate))) * up) @ w[p + "mlp.down_proj.weight"].T
+                + ((gate / (1 + np.exp(-gate))) * up)
+                @ weight(p + "mlp.down_proj.weight").T
             )
-        weight = w["model.embed_tokens.weight" if m.tied else "lm_head.weight"]
-        return norm(x[-1], "model.norm") @ weight.T
+        key = embed if m.tied else "lm_head.weight"
+        last = norm(x[-1], "model.norm")
+        if self.weights:
+            return last @ weight(key).T
+        # Bound FP32 conversion of large BF16 vocabulary matrices.
+        logits = np.empty(m.vocab, dtype=np.float32)
+        for start in range(0, m.vocab, 4096):
+            rows = slice(start, start + 4096)
+            logits[rows] = last @ self.source.read(key, rows=rows).T
+        return logits

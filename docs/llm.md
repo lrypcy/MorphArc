@@ -2,13 +2,15 @@
 
 ## Input contract
 
-Use a Hugging Face Llama directory with config.json and either model.safetensors or local shards listed in model.safetensors.index.json. Source tensors may be F32, F16 or BF16. The decoder expects dense bias-free projections, RMSNorm, standard half-rotation RoPE and SiLU gating. It supports MHA, GQA, MQA, tied embeddings and a single optional EOS. One session owns one sequence. Prompt length may vary within the compiled KV capacity.
+For Llama, use a Hugging Face directory with config.json and either model.safetensors or local shards listed in model.safetensors.index.json. Source tensors may be F32, F16 or BF16. The Llama path expects dense bias-free projections, RMSNorm, standard half-rotation RoPE and SiLU gating. It supports MHA, GQA, MQA, tied embeddings and a single optional EOS. One session owns one sequence. Prompt length may vary within the compiled KV capacity.
+
+For Qwen2, Qwen2.5 and Qwen3 text models, see [Qwen deployment](qwen.md). The Qwen paths have separate attention, tokenizer and EOS rules.
 
 The [pinned SmolLM2-135M checkpoint](https://huggingface.co/HuggingFaceTB/SmolLM2-135M/tree/93efa2f097d58c2a74874c7e644dbc9b0cee75a2) has 30 layers, width 576, FFN width 1536, nine query heads, three KV heads and 49152 vocabulary entries. The fetch script checks three SHA-256 digests. The bundled tokenizer targets its Digits and ByteLevel BPE rules. It treats special markers as ordinary text and may differ at Unicode boundaries. Supply external token IDs with `--ids 504,3575,282,4649,314`.
 
 ## Build and run
 
-Follow the [Release build](../README.md) first. Use fresh compile destinations and reuse them for run and verify. The following is a standalone sequence. Skip previously completed fetch or compile steps.
+Follow the [Release build](index.md) first. Use fresh compile destinations and reuse them for run and verify. The following is a standalone sequence. Skip previously completed fetch or compile steps.
 
 ```bash
 python3 examples/fetch_smol.py build/smol
@@ -31,6 +33,8 @@ Keep the double dash after launcher options so MLX passes --repeat to the decode
 3. native.py embeds weight offsets, layer IDs and dimensions in MLIR, lowers through LLVM and links C++20 kernels with Accelerate. Output projections include the residual. Online attention maintains a running maximum, denominator and weighted values. The native backend runs FP32 on one rank and prefills token by token. Deploy decoder.so, weights.bin, manifest.json, the Python package, NumPy and optionally tokenizer.json on a compatible host.
 4. backend.py executes rank instructions with MLX Metal matrix products, RoPE, RMSNorm, grouped attention and compiled SwiGLU. Each layer allocates KV on first use. Reset changes the logical length, and reads stay within the populated prefix. The Metal package requires MLX at runtime.
 5. reference.py recomputes each full prefix from the source weights with dense NumPy operations. It shares config parsing and checkpoint reading with the compiler. Verification checks chunked prefill and cached decoding. The maximum relative L2 is the largest norm of the error divided by max(reference norm, 1e-9) across checked positions.
+
+The [rank debugger](parity.md) attaches a synchronous observer to the Metal session for one full prefix. Standard inference leaves the observer unset.
 
 ## Placement and communication
 

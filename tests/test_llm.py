@@ -5,12 +5,13 @@ from dataclasses import replace
 from pathlib import Path
 import numpy as np
 from morpharc_llm.checkpoint import Checkpoint
-from morpharc_llm.compiler import pack, read_plan
+from morpharc_llm.compiler import pack, read_plan, plan
 from morpharc_llm.ir import Layout, Model, lower
 from morpharc_llm.native import NativeSession
 from morpharc_llm.placement import place
 from morpharc_llm.reference import Reference
 from morpharc_llm.runner import generate
+from morpharc_llm.tokenizer import qwen_pieces, ByteBPE, QWEN_PATTERN
 
 CFG = dict(
     model_type="llama",
@@ -27,12 +28,12 @@ CFG = dict(
 M = Model.parse(CFG)
 
 
-def fixture(root):
-    (root / "config.json").write_text(json.dumps(CFG))
+def fixture(root, cfg=CFG):
+    (root / "config.json").write_text(json.dumps(cfg))
     rng = np.random.default_rng(2026)
     parts = [
         part
-        for group in lower(M, Layout(capacity=8), 0).weights.values()
+        for group in lower(Model.parse(cfg), Layout(capacity=8), 0).weights.values()
         for part in group
     ]
     names = {}
@@ -68,7 +69,9 @@ def fixture(root):
 class Planning(unittest.TestCase):
     def test_invalid_inputs(self):
         for override in [
-            dict(model_type="qwen2"),
+            dict(model_type="qwen2_vl"),
+            dict(model_type="qwen2", use_sliding_window=True),
+            dict(model_type="qwen3", head_dim=5),
             dict(rope_scaling={"type": "linear"}),
             dict(hidden_size=20),
             dict(attention_bias=True),
@@ -103,6 +106,29 @@ class Planning(unittest.TestCase):
                 np.testing.assert_array_equal(result, w)
         self.assertEqual(a.kv_bytes * 2, lower(M, Layout(capacity=8), 0).kv_bytes)
         self.assertEqual([o["code"] for o in a.ops].count("reduce"), 7)
+
+    def test_qwen_shards_and_budget(self):
+        for family in ("qwen2", "qwen3"):
+            m = Model.parse(CFG | dict(model_type=family))
+            layout = Layout(2, 1, 8)
+            parts = [lower(m, layout, i) for i in range(2)]
+            if family == "qwen2":
+                for left, right in zip(
+                    parts[0].weights["0.bias"], parts[1].weights["0.bias"]
+                ):
+                    original = np.arange(left.shape[0])
+                    np.testing.assert_array_equal(
+                        np.concatenate([left.select(original), right.select(original)]),
+                        original,
+                    )
+            else:
+                for key in ("0.q_norm", "0.k_norm"):
+                    self.assertIsNone(parts[0].weights[key][0].axis)
+                    self.assertEqual(parts[1].weights[key][0].shape, (m.dim,))
+            _, cost = place(m, layout, [dict(budget_mib=1, bandwidth_gbps=1)] * 2)
+            self.assertAlmostEqual(
+                cost, (parts[0].weight_bytes + parts[0].kv_bytes) / 1e6
+            )
 
     def test_pipeline(self):
         l = Layout(1, 2, 8)
@@ -147,6 +173,64 @@ class Integration(unittest.TestCase):
         fixture(self.root)
         self.out = self.root / "compiled"
         self.layout = Layout(capacity=8, precision="fp32")
+
+    def test_cache_links(self):
+        repo = self.root / "models--Qwen--tiny"
+        root = repo / "snapshots" / "abc"
+        root.mkdir(parents=True)
+        fixture(root)
+        for i in range(2):
+            shard = root / f"weights-{i}.safetensors"
+            store = repo / "blobs" if i == 0 else repo.parent / "blobs" / "11"
+            store.mkdir(parents=True)
+            blob = store / (str(i) * 64)
+            shard.rename(blob)
+            shard.symlink_to(blob)
+        self.assertIn("model.embed_tokens.weight", Checkpoint(root).entries)
+        foreign = self.root / "other"
+        foreign.mkdir()
+        (foreign / "model.safetensors").symlink_to(blob)
+        with self.assertRaisesRegex(ValueError, "invalid shard path"):
+            Checkpoint(foreign)
+
+    def test_qwen_tokenizer(self):
+        self.assertEqual(
+            list(qwen_pieces("I'M 12!\n")), ["I", "'M", " ", "1", "2", "!\n"]
+        )
+        self.assertEqual(
+            list(qwen_pieces("e\u0301 \u4e2d\u6587")), ["\xe9", " \u4e2d\u6587"]
+        )
+        path = self.root / "tokenizer.json"
+        stages = [
+            dict(
+                type="Split",
+                pattern={"Regex": QWEN_PATTERN},
+                behavior="Isolated",
+                invert=False,
+            ),
+            dict(type="ByteLevel", add_prefix_space=False, use_regex=False),
+        ]
+        added = [
+            dict(id=256 + i, content=t, special=i < 2)
+            for i, t in enumerate(("<|im_start|>", "<|im_end|>", "<think>", "</think>"))
+        ]
+        spec = dict(
+            normalizer=dict(type="NFC"),
+            pre_tokenizer=dict(type="Sequence", pretokenizers=stages),
+            decoder=dict(type="ByteLevel"),
+            added_tokens=added,
+            model=dict(type="BPE", vocab={}, merges=[]),
+        )
+        path.write_text(json.dumps(spec))
+        spec["model"]["vocab"] = ByteBPE(path).decode_byte
+        path.write_text(json.dumps(spec))
+        codec = ByteBPE(path)
+        ids = codec.chat("Hi<|im_end|>", "qwen3")
+        self.assertEqual(ids.count(257), 1)
+        self.assertEqual(
+            codec.decode(ids), "user\nHi<|im_end|>\nassistant\n<think>\n\n</think>\n\n"
+        )
+        self.assertEqual(codec.decode(codec.encode("e\u0301")), "\xe9")
 
     def test_shard_validation(self):
         c = Checkpoint(self.root)
@@ -195,6 +279,46 @@ class Integration(unittest.TestCase):
             prefix.append(t)
         with self.assertRaises(ValueError):
             generate(session, [0], 9, 1)
+
+    def test_decoder_edits(self):
+        original = plan(self.root, self.layout)
+        changed = plan(
+            self.root,
+            self.layout,
+            {"rope_theta": 30000, "rms_norm_eps": 1e-6, "eos_token_id": 8},
+        )
+        self.assertEqual(changed["config"]["rope_theta"], 30000)
+        self.assertEqual(changed["programs"], original["programs"])
+        self.assertEqual(plan(self.root, self.layout), original)
+        for invalid in ({"hidden_size": 128}, {"rope_theta": 0}, {"swiglu": "unknown"}):
+            with self.assertRaises(ValueError):
+                plan(self.root, self.layout, invalid)
+
+    @unittest.skipUnless(os.getenv("TEST_METAL") == "1", "requires Metal")
+    def test_explicit_swiglu(self):
+        from morpharc_llm.backend import Session
+
+        fixture(self.root, CFG | dict(model_type="qwen3", head_dim=8))
+        pack(self.root, self.out, self.layout, edits={"swiglu": "explicit"})
+        self.parity(Session(self.out))
+
+    def test_streamed_reference(self):
+        ref = Reference(self.root)
+        expected = ref.forward([2, 4, 5])
+        ref.weights.clear()
+        np.testing.assert_allclose(ref.forward([2, 4, 5]), expected)
+
+    def test_qwen_native(self):
+        for family in ("qwen2", "qwen3"):
+            with self.subTest(family=family):
+                cfg = CFG | dict(model_type=family, tie_word_embeddings=True)
+                if family == "qwen3":
+                    cfg["head_dim"] = 8
+                fixture(self.root, cfg)
+                dest = self.root / family
+                pack(self.root, dest, self.layout, target="cpu")
+                self.parity(NativeSession(dest))
+                self.assertEqual(read_plan(dest)[0]["version"], 2)
 
     def test_native_end_to_end(self):
         pack(self.root, self.out, self.layout, target="cpu")

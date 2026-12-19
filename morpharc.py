@@ -383,5 +383,33 @@ def main():
         raise SystemExit("latency budget exceeded")
 
 
+def __getattr__(name):
+    if name in {"load", "Model", "Interpreter", "Compiler", "compare", "visualize", "trace_metal", "parity"}:
+        import morpharc_debug
+
+        return getattr(morpharc_debug, name)
+    raise AttributeError(name)
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+
+    if len(sys.argv) > 1 and sys.argv[1] in {
+        "inspect",
+        "run",
+        "opt",
+        "compile",
+        "edit",
+        "diff",
+        "compare",
+        "visualize",
+        "debug",
+        "parity",
+        "--help",
+        "-h",
+    }:
+        from morpharc_debug.cli import main as debug_main
+
+        debug_main()
+    else:
+        main()

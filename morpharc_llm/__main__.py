@@ -14,6 +14,11 @@ def main():
             type=Path,
             help="ordered per-rank budgets and bandwidth for automatic layer placement",
         )
+        p.add_argument(
+            "--edits",
+            type=Path,
+            help="JSON decoder attribute and implementation overrides",
+        )
         p.add_argument("--tp", type=int, default=1)
         p.add_argument("--pp", type=int, default=1)
         p.add_argument("--capacity", type=int, default=256)
@@ -35,13 +40,20 @@ def main():
             prompt = p.add_mutually_exclusive_group(required=True)
             prompt.add_argument("--ids")
             prompt.add_argument("--prompt")
+            prompt.add_argument(
+                "--chat", help="single Qwen user turn, non-thinking for Qwen3"
+            )
+            p.add_argument("--system", help="system text for --chat")
             p.add_argument("--tokens", type=int, default=16)
             p.add_argument("--warmup", type=int, default=0)
             p.add_argument("--repeat", type=int, default=1)
             p.add_argument("--trace", type=Path)
     a = parser.parse_args()
+    if a.command == "run" and a.system is not None and a.chat is None:
+        parser.error("--system requires --chat")
     if a.command in ("plan", "compile"):
         layout = Layout(a.tp, a.pp, a.capacity, a.precision, *(a.int4_layers or ()))
+        edits = json.loads(a.edits.read_text()) if a.edits else None
         estimate = None
         if a.devices:
             from .placement import place
@@ -53,7 +65,7 @@ def main():
                 json.loads(a.devices.read_text()),
             )
         if a.command == "plan":
-            spec = plan(a.source, layout)
+            spec = plan(a.source, layout, edits)
             if estimate is not None:
                 spec["estimated_slowest_stage_scan_ms"] = estimate
             print(json.dumps(spec, indent=2))
@@ -66,6 +78,7 @@ def main():
                 layout,
                 a.budget_mib * 2**20 if a.budget_mib else None,
                 target=a.target,
+                edits=edits,
             )
     else:
         from .runner import run, verify

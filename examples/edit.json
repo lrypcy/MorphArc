@@ -1,0 +1,7 @@
+{
+  "changes": [
+    {"edit": "planner", "value": "coalesce-v1"},
+    {"edit": "replace", "name": "activated", "op": "relu"},
+    {"edit": "rename", "name": "biased", "to": "pre_activation"}
+  ]
+}

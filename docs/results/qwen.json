@@ -1,0 +1,201 @@
+{
+  "qwen2-cpu": {
+    "model": "Qwen2-0.5B-Instruct",
+    "revision": "c540970f9e29518b1d8f06ab8b24cba66ad77b6d",
+    "target": "cpu",
+    "prompt": "What is the capital of China? Reply with the city name only.",
+    "verify": {
+      "layout": {
+        "tp": 1,
+        "pp": 1,
+        "capacity": 512,
+        "precision": "fp32",
+        "quant_start": 0,
+        "quant_end": null,
+        "cuts": []
+      },
+      "checks": 11,
+      "max_abs": 8.606910705566406e-05,
+      "max_relative_l2": 4.856946361542214e-06,
+      "top1_matches": 11,
+      "limit": 0.001
+    },
+    "bench": {
+      "prompt_ids": [
+        151644,
+        8948,
+        198,
+        2610,
+        525,
+        264,
+        10950,
+        17847,
+        13,
+        151645,
+        198,
+        151644,
+        872,
+        198,
+        3838,
+        374,
+        279,
+        6722,
+        315,
+        5616,
+        30,
+        17841,
+        448,
+        279,
+        3283,
+        829,
+        1172,
+        13,
+        151645,
+        198,
+        151644,
+        77091,
+        198
+      ],
+      "output_ids": [
+        3430,
+        23649,
+        151645
+      ],
+      "text": "Beijing",
+      "warmup": 1,
+      "repeats": 3,
+      "ttft_ms": 2075.263709,
+      "median_decode_ms": 62.152208,
+      "decode_tokens_s": 16.12416869731984,
+      "rank_count": 1,
+      "precision": "fp32"
+    }
+  },
+  "qwen25-tp2": {
+    "model": "Qwen2.5-0.5B",
+    "revision": "060db6499f32faf8b98477b0a26969ef7d8b9987",
+    "target": "metal",
+    "prompt": "The capital of France is",
+    "verify": {
+      "layout": {
+        "tp": 2,
+        "pp": 1,
+        "capacity": 512,
+        "precision": "fp16",
+        "quant_start": 0,
+        "quant_end": null,
+        "cuts": []
+      },
+      "checks": 11,
+      "max_abs": 0.15583300590515137,
+      "max_relative_l2": 0.014290660619735718,
+      "top1_matches": 11,
+      "limit": 0.02
+    },
+    "bench": {
+      "prompt_ids": [
+        785,
+        6722,
+        315,
+        9625,
+        374
+      ],
+      "output_ids": [
+        12095,
+        13,
+        1084,
+        374,
+        279,
+        10723,
+        315,
+        279,
+        8585,
+        3033,
+        323,
+        279
+      ],
+      "text": " Paris. It is the seat of the French government and the",
+      "warmup": 1,
+      "repeats": 3,
+      "ttft_ms": 72.652416,
+      "median_decode_ms": 35.750584,
+      "decode_tokens_s": 24.956768373292366,
+      "rank_count": 2,
+      "precision": "fp16"
+    }
+  },
+  "qwen3-metal": {
+    "model": "Qwen3-1.7B",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "target": "metal",
+    "prompt": "What is 17 + 25? Reply with digits only.",
+    "verify": {
+      "layout": {
+        "tp": 1,
+        "pp": 1,
+        "capacity": 1024,
+        "precision": "fp16",
+        "quant_start": 0,
+        "quant_end": null,
+        "cuts": []
+      },
+      "checks": 6,
+      "max_abs": 0.16448688507080078,
+      "max_relative_l2": 0.018083740025758743,
+      "top1_matches": 6,
+      "limit": 0.02
+    },
+    "bench": {
+      "prompt_ids": [
+        151644,
+        872,
+        198,
+        3838,
+        374,
+        220,
+        16,
+        22,
+        488,
+        220,
+        17,
+        20,
+        30,
+        17841,
+        448,
+        18509,
+        1172,
+        13,
+        151645,
+        198,
+        151644,
+        77091,
+        198,
+        151667,
+        271,
+        151668,
+        271
+      ],
+      "output_ids": [
+        16,
+        22,
+        488,
+        220,
+        17,
+        20,
+        284,
+        220,
+        19,
+        17,
+        151645
+      ],
+      "text": "17 + 25 = 42",
+      "warmup": 1,
+      "repeats": 3,
+      "ttft_ms": 59.530083,
+      "median_decode_ms": 27.00275,
+      "decode_tokens_s": 36.76230871852377,
+      "rank_count": 1,
+      "precision": "fp16"
+    }
+  }
+}
