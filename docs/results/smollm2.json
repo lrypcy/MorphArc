@@ -1,0 +1,316 @@
+{
+  "weights_sha256": "80521b40281d6ce74e35c9282c22539e75aa0ac8578892b2a59955ef78d55da1",
+  "host": "arm64",
+  "results": {
+    "cpu": {
+      "verify": {
+        "layout": {
+          "tp": 1,
+          "pp": 1,
+          "capacity": 256,
+          "precision": "fp32",
+          "quant_start": 0,
+          "quant_end": null,
+          "cuts": []
+        },
+        "checks": 11,
+        "max_abs": 0.0001983642578125,
+        "max_relative_l2": 1.2035876352456398e-05,
+        "top1_matches": 11,
+        "limit": 0.001
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          665,
+          436,
+          253,
+          1838,
+          8180,
+          3365,
+          14176
+        ],
+        "text": ", there was a little girl named Lily",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 73.91225,
+        "median_decode_ms": 18.865625,
+        "decode_tokens_s": 53.00702879512184,
+        "rank_count": 1,
+        "precision": "fp32"
+      }
+    },
+    "metal32": {
+      "verify": {
+        "layout": {
+          "tp": 1,
+          "pp": 1,
+          "capacity": 256,
+          "precision": "fp32",
+          "quant_start": 0,
+          "quant_end": null,
+          "cuts": []
+        },
+        "checks": 11,
+        "max_abs": 9.5367431640625e-05,
+        "max_relative_l2": 1.4201288649928756e-05,
+        "top1_matches": 11,
+        "limit": 0.001
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          665,
+          436,
+          253,
+          1838,
+          8180,
+          3365,
+          14176
+        ],
+        "text": ", there was a little girl named Lily",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 11.843834,
+        "median_decode_ms": 8.244042,
+        "decode_tokens_s": 123.96587592514037,
+        "rank_count": 1,
+        "precision": "fp32"
+      }
+    },
+    "metal16": {
+      "verify": {
+        "layout": {
+          "tp": 1,
+          "pp": 1,
+          "capacity": 256,
+          "precision": "fp16",
+          "quant_start": 0,
+          "quant_end": null,
+          "cuts": []
+        },
+        "checks": 11,
+        "max_abs": 0.26407957077026367,
+        "max_relative_l2": 0.01595134474337101,
+        "top1_matches": 11,
+        "limit": 0.02
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          665,
+          436,
+          253,
+          1838,
+          8180,
+          3365,
+          14176
+        ],
+        "text": ", there was a little girl named Lily",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 10.803709,
+        "median_decode_ms": 5.853917,
+        "decode_tokens_s": 171.1891986202379,
+        "rank_count": 1,
+        "precision": "fp16"
+      }
+    },
+    "tp3": {
+      "verify": {
+        "layout": {
+          "tp": 3,
+          "pp": 1,
+          "capacity": 256,
+          "precision": "fp16",
+          "quant_start": 0,
+          "quant_end": null,
+          "cuts": []
+        },
+        "checks": 11,
+        "max_abs": 0.3089866638183594,
+        "max_relative_l2": 0.01677456684410572,
+        "top1_matches": 11,
+        "limit": 0.02
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          665,
+          436,
+          253,
+          1838,
+          8180,
+          3365,
+          14176
+        ],
+        "text": ", there was a little girl named Lily",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 95.932416,
+        "median_decode_ms": 65.077708,
+        "decode_tokens_s": 13.202738342237454,
+        "rank_count": 3,
+        "precision": "fp16"
+      }
+    },
+    "pp2": {
+      "verify": {
+        "layout": {
+          "tp": 1,
+          "pp": 2,
+          "capacity": 256,
+          "precision": "fp16",
+          "quant_start": 0,
+          "quant_end": null,
+          "cuts": [
+            7
+          ]
+        },
+        "checks": 11,
+        "max_abs": 0.26407957077026367,
+        "max_relative_l2": 0.01595134474337101,
+        "top1_matches": 11,
+        "limit": 0.02
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          665,
+          436,
+          253,
+          1838,
+          8180,
+          3365,
+          14176
+        ],
+        "text": ", there was a little girl named Lily",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 12.821542,
+        "median_decode_ms": 7.531167,
+        "decode_tokens_s": 132.52806755144928,
+        "rank_count": 2,
+        "precision": "fp16"
+      }
+    },
+    "hybrid": {
+      "verify": {
+        "layout": {
+          "tp": 3,
+          "pp": 2,
+          "capacity": 256,
+          "precision": "fp16",
+          "quant_start": 0,
+          "quant_end": null,
+          "cuts": []
+        },
+        "checks": 11,
+        "max_abs": 0.2932114601135254,
+        "max_relative_l2": 0.006792034953832626,
+        "top1_matches": 11,
+        "limit": 0.02
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          665,
+          436,
+          253,
+          1838,
+          8180,
+          3365,
+          14176
+        ],
+        "text": ", there was a little girl named Lily",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 996.477334,
+        "median_decode_ms": 906.571959,
+        "decode_tokens_s": 1.0585179713342125,
+        "rank_count": 6,
+        "precision": "fp16"
+      }
+    },
+    "mixed": {
+      "verify": {
+        "layout": {
+          "tp": 1,
+          "pp": 1,
+          "capacity": 256,
+          "precision": "int4",
+          "quant_start": 20,
+          "quant_end": 25,
+          "cuts": []
+        },
+        "checks": 11,
+        "max_abs": 2.189676284790039,
+        "max_relative_l2": 0.18022602796554565,
+        "top1_matches": 8,
+        "limit": 0.35
+      },
+      "bench": {
+        "prompt_ids": [
+          6403,
+          1980,
+          253,
+          655
+        ],
+        "output_ids": [
+          28,
+          281,
+          253,
+          1666,
+          1869,
+          2025,
+          28,
+          665
+        ],
+        "text": ", in a land far away, there",
+        "warmup": 1,
+        "repeats": 3,
+        "ttft_ms": 9.891875,
+        "median_decode_ms": 5.412667,
+        "decode_tokens_s": 182.9289533475158,
+        "rank_count": 1,
+        "precision": "int4"
+      }
+    }
+  }
+}

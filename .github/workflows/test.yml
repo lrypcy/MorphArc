@@ -1,0 +1,21 @@
+name: MorphArc
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          brew install llvm@22 ninja
+          echo "$(brew --prefix llvm@22)/bin" >> "$GITHUB_PATH"
+          python3 -m pip install numpy
+      - run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_OBJCXX_COMPILER=/usr/bin/clang++
+          cmake --build build
+          ctest --test-dir build --output-on-failure
+          bash examples/run.sh

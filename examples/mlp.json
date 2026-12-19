@@ -1,0 +1,12 @@
+{
+  "inputs": {"x":[64,128],"up":[128,256],"bias":[1,256],"down":[256,128]},
+  "nodes": [
+    ["hidden","matmul","x","up"],
+    ["biased","add","hidden","bias"],
+    ["activated","silu","biased"],
+    ["projected","matmul","activated","down"],
+    ["residual","add","projected","x"],
+    ["prob","softmax","residual"]
+  ],
+  "output":"prob"
+}

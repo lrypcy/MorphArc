@@ -1,0 +1,56 @@
+{
+  "model": "mlp.json",
+  "backend": "cpu",
+  "arena_bytes": 361472,
+  "unplanned_bytes": 590848,
+  "numpy_us": 89.292,
+  "median_us": {
+    "1": 15209.542,
+    "16": 179.708,
+    "32": 188.875,
+    "64": 179.791,
+    "128": 179.333,
+    "256": 178.917
+  },
+  "best_tile": 256,
+  "max_abs": 5.587935447692871e-09,
+  "repeats": 21,
+  "simulation": [
+    {
+      "node": "hidden",
+      "start_us": 0,
+      "ideal_us": 41.94304,
+      "estimated_us": 43.94304
+    },
+    {
+      "node": "biased",
+      "start_us": 43.94304,
+      "ideal_us": 2.6419200000000003,
+      "estimated_us": 4.641920000000001
+    },
+    {
+      "node": "activated",
+      "start_us": 48.58496,
+      "ideal_us": 2.62144,
+      "estimated_us": 4.62144
+    },
+    {
+      "node": "projected",
+      "start_us": 53.2064,
+      "ideal_us": 41.94304,
+      "estimated_us": 43.94304
+    },
+    {
+      "node": "residual",
+      "start_us": 97.14944,
+      "ideal_us": 1.9660799999999998,
+      "estimated_us": 3.96608
+    },
+    {
+      "node": "prob",
+      "start_us": 101.11552,
+      "ideal_us": 1.31072,
+      "estimated_us": 3.31072
+    }
+  ]
+}

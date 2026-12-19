@@ -1,0 +1,4 @@
+[
+  {"budget_mib": 128, "bandwidth_gbps": 100},
+  {"budget_mib": 256, "bandwidth_gbps": 200}
+]

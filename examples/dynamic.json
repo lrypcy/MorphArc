@@ -1,0 +1,9 @@
+{
+  "inputs": {"x":["B",64],"w":[64,128],"bias":[1,128],"gate":[64,128]},
+  "nodes": [
+    ["branch","nn.linear","x","w","bias"],
+    ["up","matmul","x","gate"],
+    ["result","nn.swiglu","branch","up"]
+  ],
+  "output":"result"
+}

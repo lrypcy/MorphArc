@@ -1,0 +1,13 @@
+{
+  "model": "mlp.json",
+  "backend": "metal",
+  "arena_bytes": 361472,
+  "unplanned_bytes": 590848,
+  "numpy_us": 88.417,
+  "median_us": {
+    "0": 2149.833
+  },
+  "best_tile": 0,
+  "max_abs": 7.450580596923828e-09,
+  "repeats": 21
+}
