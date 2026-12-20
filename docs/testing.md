@@ -21,7 +21,46 @@ The smoke harness checks short answers. The full [Qwen suite](qwen.md) compares 
 
 One Apple M1 Pro ran the three profiles. TP2 used two processes. The English arithmetic prompt produced a full equation, which required a larger generation budget than a bare two-digit answer. The harness checks either exact form. These results do not establish long-context or physical multi-chip behavior.
 
-The Release build passed the standalone C++ compiler test and all 52 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+The Release build passed the standalone C++ compiler and runtime tests and all 57 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+
+## Native runtime comparison
+
+Use the [Release build](index.md#build) and [Qwen deployment instructions](qwen.md) for `build/qwen25-tp2` and `build/qwen3-metal`. Set `QWEN25` and `QWEN3` to their respective pinned source directories and `TORCH_PYTHON` to the separate [Transformers environment](parity.md). Obtain the additional TP2 bundle and reference arrays once, skipping files that already exist. The two profiles share the Qwen3 reference.
+
+```bash
+python3 -m morpharc_llm compile "$QWEN3" build/qwen3-tp2 --tp 2 --capacity 32
+mkdir -p build/parity-check
+python3 - "$QWEN25" "$QWEN3" "$TORCH_PYTHON" <<'PYREF'
+from pathlib import Path
+import sys
+from morpharc_debug.parity import torch_reference
+for path, name in zip(sys.argv[1:3], ("Qwen2.5-0.5B", "Qwen3-1.7B")):
+    dest = Path("build/parity-check") / (name + ".npz")
+    if not dest.exists():
+        torch_reference(path, [785, 6722, 315, 9625, 374], dest, sys.argv[3])
+PYREF
+```
+
+Run in a checkout with the baseline commit available. The harness sets each worker's source and build paths, checks every rank trace and rejects changes in generated tokens or logits. It launches the two ranks locally on one chip. Use a fresh output tree.
+
+```bash
+work=$(mktemp -d "$PWD/build/runtime.XXXXXXXX")
+mkdir "$work/base"
+git archive c1d4902 | tar -xf - -C "$work/base"
+cmake -S "$work/base" -B "$work/base/build" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_OBJCXX_COMPILER=/usr/bin/clang++
+cmake --build "$work/base/build"
+python3 src/examples/runtime_compare.py --checkout "$work/base" --output "$work/a1"
+python3 src/examples/runtime_compare.py --baseline "$work/a1" --output "$work/b1"
+python3 src/examples/runtime_compare.py --baseline "$work/a1" --output "$work/b2"
+python3 src/examples/runtime_compare.py --checkout "$work/base" --baseline "$work/b2" --output "$work/a2"
+python3 src/examples/runtime_compare.py --summarize "$work/a1" "$work/b1" "$work/b2" "$work/a2" --output "$work/summary.json"
+```
+
+See the [measurements](status.md#native-runtime-on-qwen). The seven-case SmolLM2 suite additionally covers pipeline and hybrid ranks. The TP3 timeout and subsequent verification are documented in [rank execution](runtime.md#rank-execution).
+
+## Assembly checks
+
+Follow the [assembly examples](runtime.md#register-based-tensor-assembly). On Apple M1 Pro, the seeded gated example had zero maximum absolute error on the loop and VM targets and 2.33e-10 on Metal. The native Arm test covers non-multiple vector tails and both FP32 and INT8 signatures. In a separate sweep, 89 dot product lengths agreed exactly with NumPy. Inspect the Mach-O object with `otool -tvV` to verify SDOT instructions. The native execution test requires Apple arm64 with DotProd.
 
 ## Native compiler regression
 

@@ -6,7 +6,7 @@ Read [the compiler guide](docs/init.md) and [validation instructions](.agents/sk
 
 - Keep all implementation code, launchers, examples and tests under src/. Use the [source layout](docs/development.md#source-layout) for Python imports and command paths.
 - Keep the compiler core in src/native/compiler/ as a C++20 library that builds without Python. Put CPython conversions in src/native/bindings/. Keep SSA validation, built-in transforms, memory planning, target emission, decoder lowering and rank placement in the core.
-- Preserve the rank-two contiguous FP32 ABI. Use src/python/ for frontends, user passes, target drivers, the reference VM and tooling. Test the native API and Python integration for core changes.
+- Preserve the rank-two contiguous FP32 ABI. Keep VM scheduling, communication ordering and kernel search in src/native/runtime/. Use src/python/ for frontends, user passes, target drivers, numerical references and tooling. Test the native API and Python integration for core changes.
 - Keep inspection, stepping and numerical comparison in src/python/morpharc_debug/. Follow docs/debugging.md for coverage and reporting requirements.
 - Read docs/llm.md before changing src/python/morpharc_llm/. Keep plans, packing and runtime execution separate. The native decoder must work without MLX.
 - Verify collective order on every rank, reversible slicing and memory budgets when changing layouts or communication. Version incompatible formats and reject incompatible executables.

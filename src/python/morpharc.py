@@ -263,11 +263,21 @@ def main():
             data = {name: archive[name] for name in g.inputs}
     rt = g.compile()
     ref, base = measure(lambda: g.reference(data), opts.repeat)
-    times = {}
-    for tile in [0] if opts.metal else [1, 16, 32, 64, 128, 256]:
-        (out, _), times[tile] = measure(lambda: rt.run(data, tile), opts.repeat)
-        np.testing.assert_allclose(out, ref, rtol=1e-4, atol=1e-5)
-    best = min(times, key=times.get)
+
+    if not np.isfinite(ref).all():
+        raise ValueError("non-finite tuning reference")
+
+    def prepare(tile, order):
+        return lambda: rt.run(data, tile)
+
+    def validate(result):
+        np.testing.assert_allclose(result[0], ref, rtol=1e-4, atol=1e-5)
+
+    index, samples = native_core().tune(
+        "metal" if opts.metal else "cpu", opts.repeat, prepare, validate
+    )
+    times = {tile: us for tile, _, us in samples}
+    best = samples[index][0]
     out, trace = rt.run(data, best)
     if opts.save:
         np.save(opts.save, out)

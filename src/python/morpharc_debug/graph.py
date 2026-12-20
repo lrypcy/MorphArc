@@ -84,6 +84,13 @@ class Model:
         self.metal = False
         self.relu = frozenset()
         if not self.decoder:
+            if self.path.suffix == ".masm":
+                from morpharc_compiler import assemble
+
+                if bindings:
+                    raise ValueError("assembly requires static dimensions")
+                self.graph = assemble(self.path.read_text())
+                return
             doc = json.loads(self.path.read_text())
             self.graph = specialize(doc, bindings or {}, default_dialect())
             return

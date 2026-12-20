@@ -9,6 +9,13 @@ from . import Compiler, Interpreter, load, compare, visualize, parity, trace_met
 def parse():
     p = argparse.ArgumentParser(prog="morpharc", description=__doc__)
     cmd = p.add_subparsers(dest="command", required=True)
+    from morpharc_compiler.assembly import ABIS, PROFILES
+
+    asm = cmd.add_parser("asm", help="compile a trusted Arm assembly kernel")
+    asm.add_argument("source", type=Path)
+    asm.add_argument("--isa", choices=PROFILES, required=True)
+    asm.add_argument("--abi", choices=ABIS, required=True)
+    asm.add_argument("--out", type=Path, required=True)
     for name in (
         "parity",
         "inspect",
@@ -23,7 +30,7 @@ def parse():
     ):
         s = cmd.add_parser(name)
         s.add_argument(
-            "model", type=Path, help="matrix JSON or packed CPU decoder directory"
+            "model", type=Path, help="matrix JSON, .masm or packed decoder directory"
         )
         s.add_argument("--bindings", type=json.loads)
         if name in ("diff", "compare"):
@@ -336,6 +343,11 @@ def run_metal(a, m, data):
 
 def main():
     a = parse()
+    if a.command == "asm":
+        from morpharc_compiler.assembly import compile_kernel
+
+        print(compile_kernel(a.source, a.out, isa=a.isa, abi=a.abi))
+        return
     original = load(a.model, a.bindings)
     m = original
     if getattr(a, "other", None):

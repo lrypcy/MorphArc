@@ -33,9 +33,16 @@ def main():
         if name in bindings or not value.isdecimal():
             parser.error("expected unique NAME=SIZE bindings")
         bindings[name] = int(value)
-    original = specialize(
-        json.loads(args.model.read_text()), bindings, default_dialect()
-    )
+    if args.model.suffix == ".masm":
+        from . import assemble
+
+        if bindings:
+            parser.error("assembly requires static dimensions")
+        original = assemble(args.model.read_text())
+    else:
+        original = specialize(
+            json.loads(args.model.read_text()), bindings, default_dialect()
+        )
     if args.inputs:
         with np.load(args.inputs, allow_pickle=False) as archive:
             data = dict(archive)

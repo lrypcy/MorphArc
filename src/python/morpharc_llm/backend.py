@@ -1,7 +1,9 @@
 """MLX Metal runtime. A Session owns one sequence and one KV cache per local layer."""
 
 from pathlib import Path
-import time, hashlib, json
+import hashlib, json
+from morpharc import native_core
+from .ir import decoder_config
 import mlx.core as mx
 import numpy as np
 from .compiler import digest, read_plan
@@ -68,16 +70,10 @@ class Session:
         if distributed:
             # Exchange a fixed-size status before executing shape-dependent collectives.
             packet = mx.array([int(problem is not None), *marker], dtype=mx.int32)
-            packets = np.asarray(
-                mx.distributed.all_gather(packet, group=self.world, stream=mx.cpu)
-            ).reshape(-1, 33)
-            failures = np.flatnonzero(packets[:, 0])
-            if failures.size:
-                raise ValueError(
-                    f"artifact validation failed on ranks {failures.tolist()}"
-                ) from problem
-            if not (packets == packets[0]).all():
-                raise ValueError("different manifests or requests across ranks")
+            try:
+                native_core().startup(mx, self.world, packet)
+            except ValueError as exc:
+                raise exc from problem
         if problem is not None:
             raise problem
         self.activation = spec["config"].get("morpharc_swiglu", "compiled")
@@ -85,7 +81,11 @@ class Session:
             raise ValueError("unsupported SwiGLU implementation")
         self.plan = spec["programs"][self.rank]
         self.stage = self.plan["stage"]
-        self.group = self.world
+        self._mx = mx
+        self._ops = self.plan["ops"]
+        self._controller, self.output_rank, self._compact = native_core().rank_plan(
+            decoder_config(self.m, l), self.rank
+        )
         self.w = mx.load(str(path))
         mx.eval(self.w)
         self.dt = dtype(l)
@@ -94,7 +94,6 @@ class Session:
         self.events = []
         self.profile = False
         self.observer = None
-        self.output_rank = (l.pp - 1) * l.tp
 
     def reset(self):
         self.position = 0
@@ -173,7 +172,7 @@ class Session:
         return self.linear(context, f"{i}.out")
 
     def greedy_step(self, tokens):
-        if self.layout.tp == 1 or self.layout.pp > 1:
+        if not self._compact:
             return self.choose(self.forward(tokens))
         return int(self.forward(tokens, greedy=True).item())
 
@@ -184,136 +183,87 @@ class Session:
             raise ValueError("empty input or KV capacity exceeded")
         if any(type(t) != int or not 0 <= t < m.vocab for t in tokens):
             raise ValueError("invalid token ID")
-        x = None
-        observer = self.observer
-        if observer and (greedy or self.position):
+        if self.observer and (greedy or self.position):
             raise ValueError("debug capture requires a fresh full-prefix forward")
-        for op in self.plan["ops"]:
-            if observer:
-                observer.begin(op)
-            code, i = op["code"], op["layer"]
-            if self.profile:
-                start = time.perf_counter_ns()
-            if code == "embed":
-                ids = mx.array(tokens, dtype=mx.int32) - op["start"]
-                w = self.w["embed"]
-                x = mx.where(
-                    ((ids >= 0) & (ids < w.shape[0]))[:, None],
-                    w[mx.clip(ids, 0, w.shape[0] - 1)],
-                    0,
-                )
-            elif code == "zero_embed":
-                x = mx.zeros((n, m.hidden), dtype=self.dt)
-            elif code == "zero_partial":
-                residual = x
-                x = mx.zeros_like(x)
-            elif code == "zero_logits":
-                # Evaluate the last reduction even when the local head is absent.
-                mx.eval(x)
-                x = mx.zeros((m.vocab // l.tp,), dtype=self.dt)
-            elif greedy and code == "gather":
-                # Retain the exact score bits and integer index in an 8-byte packet.
-                packet = mx.stack(
-                    [
-                        mx.max(x).astype(mx.float32).view(mx.int32),
-                        mx.argmax(x).astype(mx.int32),
-                    ]
-                )
-                candidates = mx.distributed.all_gather(
-                    packet, group=self.group
-                ).reshape(-1, 2)
-                lane = mx.argmax(candidates[:, 0].view(mx.float32)).astype(mx.int32)
-                x = lane * (m.vocab // l.tp) + candidates[lane, 1]
-            elif code == "gather_tail":
-                # Keep the hybrid tail on the same ordered stream as the reductions.
-                mx.eval(x)
-                x = mx.distributed.all_gather(x, group=self.world, stream=mx.cpu)[
-                    -m.vocab :
-                ]
-                mx.eval(x)
-            elif code == "recv":
-                x = mx.distributed.recv(
-                    (n, m.hidden), self.dt, op["peer"], group=self.world
-                )
-            elif code in ("attention", "swiglu"):
-                residual = x
-                norm = "norm1" if code == "attention" else "norm2"
-                x = mx.fast.rms_norm(x, self.w[f"{i}.{norm}"], m.eps)
-                if observer:
-                    observer.value(
-                        "input_norm" if code == "attention" else "post_norm", x
-                    )
-                if code == "attention":
-                    x = self.attention(x, i)
-                else:
-                    pair = self.linear(x, f"{i}.gate_up")
-                    if observer:
-                        for label, part in zip(
-                            ("gate_proj", "up_proj"), mx.split(pair, 2, axis=-1)
-                        ):
-                            observer.value(label, part)
-                    if self.activation == "explicit":
-                        gate, up = mx.split(pair, 2, axis=-1)
-                        x = gate * mx.sigmoid(gate) * up
-                    else:
-                        x = swiglu(pair)
-                    if observer:
-                        observer.value("gated", x)
-                    x = self.linear(x, f"{i}.down")
-            elif code == "reduce":
-                if l.pp > 1:
-                    # The lazy evaluator may reorder independent zero contributions.
-                    # Materialize every hybrid collective in program order.
-                    mx.eval(x)
-                    x = mx.distributed.all_sum(x, group=self.group, stream=mx.cpu)
-                    mx.eval(x)
-                else:
-                    x = mx.distributed.all_sum(x, group=self.group)
-            elif code == "residual":
-                x = x + residual
-            elif code == "send":
-                x = mx.distributed.send(x, op["peer"], group=self.world)
-            elif code == "logits":
-                last = mx.fast.rms_norm(x[-1:], self.w["norm"], m.eps)
-                if observer:
-                    observer.value("final_norm", last)
-                x = self.linear(last, op["weight"]).reshape(-1)
-            elif code == "gather":
-                x = mx.distributed.all_gather(x, group=self.group)
-            else:
-                raise ValueError(code)
-            if observer:
-                observer.end(x)
-            if self.profile:
-                mx.eval(x)
-                self.events.append(
-                    dict(
-                        name=code,
-                        ph="X",
-                        pid=self.rank,
-                        tid=0,
-                        ts=start / 1000,
-                        dur=(time.perf_counter_ns() - start) / 1000,
-                        args=dict(layer=i, position=self.position, tokens=n),
-                    )
-                )
+        x = native_core().forward(self._controller, self, tokens, greedy)
         mx.eval(x, self.cache)
         self.position += n
         return x if self.stage == l.pp - 1 else None
 
-    def choose(self, logits):
-        # Only the first lane of the final stage proposes a token.
-        token = (
-            mx.argmax(logits).astype(mx.int32)
-            if self.rank == self.output_rank
-            else mx.array(0, mx.int32)
+    def _record(self, op, start, duration, n):
+        self.events.append(
+            dict(
+                name=op["code"],
+                ph="X",
+                pid=self.rank,
+                tid=0,
+                ts=start / 1000,
+                dur=duration / 1000,
+                args=dict(layer=op["layer"], position=self.position, tokens=n),
+            )
         )
-        if self.world is not None:
-            if self.layout.pp > 1 and self.layout.tp > 1:
-                mx.eval(token)
-                token = mx.distributed.all_sum(
-                    token.reshape(1), group=self.world, stream=mx.cpu
-                )
-            else:
-                token = mx.distributed.all_sum(token.reshape(1), group=self.world)
-        return int(token.item())
+
+    def _embed(self, tokens, start):
+        ids = mx.array(tokens, dtype=mx.int32) - start
+        w = self.w["embed"]
+        return mx.where(
+            ((ids >= 0) & (ids < w.shape[0]))[:, None],
+            w[mx.clip(ids, 0, w.shape[0] - 1)],
+            0,
+        )
+
+    def _zero_embed(self, n):
+        return mx.zeros((n, self.m.hidden), dtype=self.dt)
+
+    def _zero_logits(self):
+        return mx.zeros((self.m.vocab // self.layout.tp,), dtype=self.dt)
+
+    def _tail(self, gathered):
+        return gathered[-self.m.vocab :]
+
+    def _pack_candidate(self, x):
+        return mx.stack(
+            [mx.max(x).astype(mx.float32).view(mx.int32), mx.argmax(x).astype(mx.int32)]
+        )
+
+    def _unpack_candidate(self, packet):
+        candidates = packet.reshape(-1, 2)
+        lane = mx.argmax(candidates[:, 0].view(mx.float32)).astype(mx.int32)
+        return lane * (self.m.vocab // self.layout.tp) + candidates[lane, 1]
+
+    def _block(self, x, code, i):
+        observer = self.observer
+        norm = "norm1" if code == "attention" else "norm2"
+        x = mx.fast.rms_norm(x, self.w[f"{i}.{norm}"], self.m.eps)
+        if observer:
+            observer.value("input_norm" if code == "attention" else "post_norm", x)
+        if code == "attention":
+            return self.attention(x, i)
+        pair = self.linear(x, f"{i}.gate_up")
+        if observer:
+            for label, part in zip(
+                ("gate_proj", "up_proj"), mx.split(pair, 2, axis=-1)
+            ):
+                observer.value(label, part)
+        if self.activation == "explicit":
+            gate, up = mx.split(pair, 2, axis=-1)
+            x = gate * mx.sigmoid(gate) * up
+        else:
+            x = swiglu(pair)
+        if observer:
+            observer.value("gated", x)
+        return self.linear(x, f"{i}.down")
+
+    def _logits(self, x, weight):
+        last = mx.fast.rms_norm(x[-1:], self.w["norm"], self.m.eps)
+        if self.observer:
+            self.observer.value("final_norm", last)
+        return self.linear(last, weight).reshape(-1)
+
+    def _proposal(self, logits):
+        if logits is None:
+            return mx.array([0], mx.int32)
+        return mx.argmax(logits).astype(mx.int32).reshape(1)
+
+    def choose(self, logits):
+        return int(native_core().choose(self._controller, self, logits))

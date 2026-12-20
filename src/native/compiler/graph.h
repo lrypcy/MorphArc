@@ -47,6 +47,7 @@ struct Source {
   string output;
   bool coalesce = false;
 };
+Graph assemble(const string &text);
 Graph verify(const Source &);
 struct Snapshot {
   Graph graph;

@@ -1,0 +1,14 @@
+# Define a tensor instruction with local registers.
+.op gate %x %up
+  silu %s %x
+  mul %product %s %up
+.end
+
+.input %x 3 5
+.input %w 5 7
+.input %bias 1 7
+.input %up 3 7
+matmul %projection %x %w
+add %shifted %projection %bias
+gate %output %shifted %up
+.return %output

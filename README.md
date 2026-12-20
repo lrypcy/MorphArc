@@ -30,6 +30,16 @@ ctest --test-dir build --output-on-failure
 
 The C++20 compiler builds as `libmorph_compiler.a`. The Python API and CLI load `build/_morpharc_core.so` for graph construction, compilation and plan validation. Set `MORPH_BUILD` to the absolute build directory for a custom build. See the [native API](docs/init.md#native-compiler-boundary) for a build without Python and the [pass benchmark](docs/status.md#compiler-pass-latency) for timings.
 
+## Write an operator in assembly
+
+Use [tensor assembly or native Arm kernels](docs/runtime.md) for custom operators. Inspect the [Qwen before and after measurements](docs/status.md#native-runtime-on-qwen) for the C++ rank controller.
+
+```bash
+src/tools/morpharc inspect src/examples/gated.masm
+python3 -m morpharc_compiler src/examples/gated.masm --tune build/tune.db --out build/gated
+src/tools/morpharc asm src/examples/dot_i8.S --isa dotprod --abi i8-dot4 --out build/dot
+```
+
 ## Compile a matrix program
 
 Run from the repository root. Use a fresh output directory for each invocation. The first command searches CPU schedules and checks the output against NumPy. The second runs the same input on two VM workers.

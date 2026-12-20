@@ -10,6 +10,7 @@ Keep implementation code, runnable examples and tests under `src/`. Repository-l
 | --- | --- |
 | `src/python/` | Matrix API and deployment entry points, compiler, decoder and debugger packages |
 | `src/native/compiler/` | C++20 SSA, transforms, arena planning, MLIR, MARC, decoder lowering and placement |
+| `src/native/runtime/` | C++ worker scheduling, CPU kernels, rank control and candidate timing |
 | `src/native/bindings/` | CPython stable ABI adapter and exception conversion |
 | `src/native/` | Runtime kernels, native decoder and Objective-C++ Metal dispatch |
 | `src/tools/` | Command-line launcher |

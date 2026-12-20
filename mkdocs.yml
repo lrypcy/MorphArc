@@ -43,6 +43,7 @@ nav:
   - Start here: index.md
   - Design:
       - Graph compiler: init.md
+      - Native runtime and assembly: runtime.md
       - Decoder and parallelism: llm.md
       - Editing and ONNX: editing.md
   - Development:

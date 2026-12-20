@@ -1,7 +1,6 @@
 """Portable register bytecode with verification, bounded decoding and dataflow execution."""
 
-import json, struct, time
-from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
+import json, struct
 import numpy as np
 from morpharc import Graph, OPS, native_core
 
@@ -95,58 +94,14 @@ def validate_inputs(g, data):
 class VirtualMachine:
     def __init__(self, blob):
         self.graph = decode(blob)
-        self.users = {v: [] for v in self.graph.shapes}
-        self.pending = {}
-        self.instructions = {}
-        for out, op, *args in self.graph.nodes:
-            self.instructions[out] = (op, args)
-            self.pending[out] = sum(a not in self.graph.inputs for a in set(args))
-            for a in set(args):
-                self.users[a].append(out)
 
     def run(self, data, workers=1):
-        """Schedule ready nodes only. Concurrent branches cannot alias a static arena."""
+        """Execute independent branches on bounded native CPU workers."""
         g = self.graph
         validate_inputs(g, data)
-        if type(workers) != int or not 1 <= workers <= 64:
-            raise ValueError("invalid worker count")
-        values = dict(data)
-        left = {a: len(users) for a, users in self.users.items()}
-        pending = self.pending.copy()
-        ready = [x for x in pending if not pending[x]]
-        active = {}
-        events = []
-
-        def task(op, args):
-            start = time.monotonic_ns()
-            value = execute(op, args)
-            return value, start, time.monotonic_ns() - start
-
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            while ready or active:
-                while ready and len(active) < workers:
-                    name = ready.pop()
-                    op, args = self.instructions[name]
-                    future = pool.submit(task, op, [values[a] for a in args])
-                    active[future] = name
-                    for a in set(args):
-                        left[a] -= 1
-                        if not left[a]:
-                            del values[a]
-                done, _ = wait(active, return_when=FIRST_COMPLETED)
-                for future in done:
-                    name = active.pop(future)
-                    values[name], start, elapsed = future.result()
-                    events.append(
-                        dict(
-                            node=name,
-                            op=self.instructions[name][0],
-                            start_ns=start,
-                            duration_ns=elapsed,
-                        )
-                    )
-                    for user in self.users[name]:
-                        pending[user] -= 1
-                        if not pending[user]:
-                            ready.append(user)
-        return values[g.output], events
+        buffers = [data[key].tobytes(order="C") for key in g.inputs]
+        raw, events = native_core().execute(*g._args(), buffers, workers)
+        return (
+            np.frombuffer(raw, dtype=np.float32).reshape(g.shapes[g.output]).copy(),
+            events,
+        )

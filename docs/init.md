@@ -44,11 +44,11 @@ Repeated symbols require equal dimensions. The engine serializes cache misses an
 | loops | Tiled MLIR scf, arith, math and memref operations → LLVM IR | A CPU function over a caller-owned arena |
 | cpu | MLIR dispatch calls → LLVM IR | C++20 with ARM NEON where available |
 | metal | The same dispatch ABI with tile zero | Metal compute pipeline, one synchronous launch per node |
-| vm | MARC v1 register instructions | Dependency scheduling with NumPy kernels and a bounded thread pool |
+| vm | MARC v1 register instructions | C++ dependency scheduling and native CPU kernels |
 
-The loop emitter generates two row reductions for stable softmax. Matrix multiplication tiles the column dimension, clamps the final tile and supports ijk and ikj order within each tile. Inspect loops.mlir, llvm.mlir and loops.ll under the reported native directory. `--tune build/tune.db` times three schedules after one warmup each and checks their outputs. SQLite stores the medians and winning schedule. The key includes the ordered graph, platform, available CPU identification, tool versions and schedule format version. If CPU identification is restricted, keep the database local. A hit recompiles and checks only the winner.
+The loop emitter generates two row reductions for stable softmax. Matrix multiplication tiles the column dimension, clamps the final tile and supports ijk and ikj order within each tile. Inspect loops.mlir, llvm.mlir and loops.ll under the reported native directory. `--tune build/tune.db` times six schedules after one warmup each and checks their outputs. SQLite stores the medians and winning schedule. The key includes the ordered graph, platform, available CPU identification, tool versions and schedule format version. If CPU identification is restricted, keep the database local. A hit recompiles and checks only the winner.
 
-The C++ emitter renumbers live values after rewriting, preserves input order and writes MARC v1 with the JSON input table supplied by the caller. Reject tables over 1 MiB and programs over 100,000 instructions at both boundaries. Verify byte-for-byte compatibility on an eliminated producer and a repeated operand. The VM header stores the five bytes `MARC\x01`, input table length, instruction count and output register as little-endian fields. A JSON list of input names and shapes precedes nine-byte instructions with an opcode and two uint32 operands. The second operand uses 0xffffffff for unary operations. Each instruction defines the next register. The loader validates sizes, register dominance, shapes and reachability. Concurrent branches use separate arrays. The scheduler drops references after the last consumer is submitted. Only run trusted programs within available memory.
+The C++ emitter renumbers live values after rewriting, preserves input order and writes MARC v1 with the JSON input table supplied by the caller. Reject tables over 1 MiB and programs over 100,000 instructions at both boundaries. Verify byte-for-byte compatibility on an eliminated producer and a repeated operand. The VM header stores the five bytes `MARC\x01`, input table length, instruction count and output register as little-endian fields. A JSON list of input names and shapes precedes nine-byte instructions with an opcode and two uint32 operands. The second operand uses 0xffffffff for unary operations. Each instruction defines the next register. The loader validates sizes, register dominance, shapes and reachability. Concurrent branches use separate arrays. The scheduler releases a buffer after the last reader completes. Only run trusted programs within available memory.
 
 ```python
 from morpharc_compiler.vm import VirtualMachine
@@ -88,11 +88,11 @@ The C++20 compiler owns matrix SSA checks, shape inference, liveness, arena plan
 
 Check identical graph snapshots, offsets and rank plans against the previous implementation. Exercise invalid definitions, branches, repeated operands, ties in placement, odd tile tails, hybrid collectives and real checkpoint replay. Measure warmed graph transformations separately from loading, code generation and token inference.
 
-Build and test only the C++ compiler with a separate build directory.
+Build and test the C++ compiler and runtime without Python with a separate build directory.
 
 ```bash
 cmake -S . -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release -DMORPH_BUILD_PYTHON=OFF
-cmake --build build/core --target compiler_tests
+cmake --build build/core --target compiler_tests runtime_tests
 ctest --test-dir build/core --output-on-failure
 ```
 
@@ -110,4 +110,14 @@ auto module = arc::loops(history.back().graph, 32, "ikj", false);
 
 Use `arc::lower` to build a rank, `arc::place` to choose contiguous cuts and `arc::decoderMLIR` for a single-rank FP32 CPU decoder. The C++ test in `src/tests/test_native.cpp` exercises these entry points.
 
-One Python call handles each contiguous group of built-in passes. The binding copies the input into C++ values before releasing the GIL, then converts the completed snapshots back to Python. Custom passes operate on isolated copies and cross the verifier before the next native group. Python also handles symbol binding, dialect extensions, checkpoint I/O, LLVM tool invocation, MLX execution, tuning, VM execution, model editing, exports and debugging. No Python implementation of the built-in passes runs as a fallback.
+One Python call handles each contiguous group of built-in passes. The binding copies the input into C++ values before releasing the GIL, then converts the completed snapshots back to Python. Custom passes operate on isolated copies and cross the verifier before the next native group. Python also handles symbol binding, dialect extensions, checkpoint I/O, LLVM tool invocation, MLX tensor operations, cache storage, model editing, exports and debugging. No Python implementation of the built-in passes runs as a fallback.
+
+See the [native runtime and assembly guide](runtime.md) for the worker model, communication protocol and search space.
+
+## Native runtime acceptance
+
+Use the same Release build, local bundles and IDs on both sides of the migration. Compare FP16 prefill and every cached logit with revision `c1d4902` and saved Transformers FP32 arrays. Require equal generated tokens, finite values, top-1 agreement and at most 0.02 relative L2 against the reference. Measure TTFT and subsequent decode separately after warmup, with tracing disabled. Check rank traces in a separate pass. Keep MLX as the Metal tensor and Ring transport provider. The native controller must order rank operations, exchanges, stream fences and token selection. Test TP, PP, hybrid and failed startup.
+
+Execute MARC dependencies with bounded native workers. Preserve repeated operands, branch lifetimes, trace identity and output ownership. Autotuning should measure validated candidates with a monotonic clock, choose the lowest median, reject invalid trials and separate cached schedules by search version.
+
+Assembly inputs must use verified shapes, SSA and an explicit return. Test custom instruction expansion, register errors and non-aligned inputs through the existing targets. Also compile a trusted native AArch64 assembly kernel with an explicit ISA and test a real extension against a scalar reference on compatible hardware. Keep raw machine code separate from portable MARC.

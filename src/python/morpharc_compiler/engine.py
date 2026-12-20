@@ -6,7 +6,7 @@ from threading import RLock
 import copy, hashlib, json, platform, sqlite3, subprocess
 from contextlib import closing
 import numpy as np
-from morpharc import measure
+from morpharc import native_core
 from .loops import LoopExecutable, Schedule
 from .ir import default_dialect
 from .pipeline import Pipeline, specialize
@@ -21,11 +21,13 @@ def tune(graph, data, database, repeat=5):
         raise ValueError("expected positive repeat count")
     validate_inputs(graph, data)
     expected = graph.reference(data)
+    if not np.isfinite(expected).all():
+        raise ValueError("non-finite tuning reference")
     tools = [
         subprocess.check_output([tool, "--version"], text=True)
         for tool in ("mlir-opt", "mlir-translate", "clang")
     ]
-    fingerprint = [1, graph.schema(), platform.platform(), platform.processor(), tools]
+    fingerprint = [2, graph.schema(), platform.platform(), platform.processor(), tools]
     if platform.system() == "Darwin":
         fingerprint.append(
             subprocess.run(
@@ -46,15 +48,21 @@ def tune(graph, data, database, repeat=5):
             winner = LoopExecutable(graph, Schedule(**record["best"]))
             np.testing.assert_allclose(winner.run(data), expected, rtol=1e-4, atol=1e-5)
             return winner, dict(record, hit=True)
-        trials = []
-        winner = None
-        for schedule in (Schedule(16, "ijk"), Schedule(32, "ikj"), Schedule(64, "ikj")):
-            executable = LoopExecutable(graph, schedule)
-            result, us = measure(lambda: executable.run(data), repeat)
-            np.testing.assert_allclose(result, expected, rtol=1e-4, atol=1e-5)
-            if not trials or us < min(t["median_us"] for t in trials):
-                winner = executable
-            trials.append(dict(schedule=asdict(schedule), median_us=us))
+        executables = []
+
+        def prepare(columns, order):
+            exe = LoopExecutable(graph, Schedule(columns, order))
+            executables.append(exe)
+            return lambda: exe.run(data)
+
+        def validate(output):
+            np.testing.assert_allclose(output, expected, rtol=1e-4, atol=1e-5)
+
+        index, samples = native_core().tune("loops", repeat, prepare, validate)
+        winner = executables[index]
+        trials = [
+            dict(schedule=dict(columns=c, order=o), median_us=t) for c, o, t in samples
+        ]
         record = dict(
             key=key, best=asdict(winner.schedule), trials=trials, repeat=repeat
         )
