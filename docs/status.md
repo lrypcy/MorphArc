@@ -2,6 +2,18 @@
 
 See the [compiler guide](init.md) for architecture, [decoder results](llm.md) for the seven-case model suite and [raw model data](results/smollm2.json) for token IDs, error thresholds and timings.
 
+## Compiler pass latency
+
+The same Apple M1 Pro ran the default pass pipeline on chains of 1 × 16 ReLU operations with CPython 3.14.3. Each row reports the median of five measurements after one warmup per implementation. Timing includes pipeline construction, verification in the passes, Python boundary costs and the three IR snapshots. It excludes initial graph construction, MLIR emission, LLVM, loading weights and executing the model. These chains stress traversal and memory planning. The ratios describe this workload only.
+
+| Live nodes | Python at `9ffeb03` (ms) | C++20 Release via Python (ms) | Ratio |
+| ---: | ---: | ---: | ---: |
+| 100 | 2.838 | 0.126 | 22.5× |
+| 1,000 | 27.785 | 1.042 | 26.7× |
+| 10,000 | 307.249 | 13.188 | 23.3× |
+
+Run the [compatibility comparison](testing.md#native-compiler-regression) to reproduce both versions. See the [recorded measurements](results/compiler.json) for the deployment checks.
+
 ## Matrix graph baseline
 
 The following dispatch measurements used one Apple M1 Pro, LLVM 22.1, Apple Clang 17, Python 3.14.3, NumPy 2.5.2 and a Release build. Reproduce with the README build and the [deployment commands](init.md#native-dispatch-deployment). Both native targets passed separate-process replay. A zero latency budget was rejected. Clang reported an overridden target triple and the resulting libraries loaded locally.
@@ -15,7 +27,7 @@ Each candidate had one warmup and 21 timed runs. Medians include allocation, cop
 
 The CPU kernel uses 4 × 16 NEON accumulators on aligned columns and handles tails with vector and scalar operations. The earlier unblocked implementation measured 748.917 µs. Arena reuse reduced allocation from 590848 to 361472 bytes on this graph. Metal caches the pipeline in process and copies buffers per operation. Small graphs pay for each synchronization.
 
-For examples/dynamic.json at B=7, the loop target selected 32 columns in ikj order. One warmup and five measurements gave a median of 44.833 µs with maximum absolute error 7.45e-9. Reusing the SQLite schedule gave 44.333 µs. The two-worker VM matched NumPy exactly on this sample. These observations do not establish a throughput advantage over other compilers.
+For src/examples/dynamic.json at B=7, the loop target selected 32 columns in ikj order. One warmup and five measurements gave a median of 44.833 µs with maximum absolute error 7.45e-9. Reusing the SQLite schedule gave 44.333 µs. The two-worker VM matched NumPy exactly on this sample. These observations do not establish a throughput advantage over other compilers.
 
 ## Cost model
 
@@ -27,4 +39,4 @@ Priorities include persistent Metal buffers, transfer profiling, multi-host test
 
 ## Release checks
 
-The Release build and CTest passed locally. With TEST_METAL=1, all 26 tests ran successfully. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.
+The Release build and CTest passed locally. With TEST_METAL=1, the native compiler test and all 52 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.

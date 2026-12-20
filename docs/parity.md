@@ -1,5 +1,7 @@
 # Framework parity and rank debugging
 
+For Python imports and module commands, follow the [source setup](development.md#source-layout) once per shell.
+
 ## Contract and acceptance
 
 Run a trusted local Transformers checkpoint on the CPU in FP32 with eager attention, evaluation mode and no KV cache. Compare exactly the same integer prefix against the deployed decoder. Keep the optional framework in a separate process. Accept a versioned NumPy archive for other converters. Require matching input IDs, finite values and exact shapes. Never substitute a reference tensor at an unobserved kernel boundary.
@@ -13,7 +15,7 @@ Provide an offline report with the global graph, rank-local dependencies and ord
 Use the [Release build](index.md#build), the pinned [Qwen snapshots](qwen.md) in the local Hugging Face cache and an MLX environment with Metal and Ring support. Set `TORCH_PYTHON` to an existing interpreter with PyTorch, Transformers, NumPy and safetensors. These optional imports run only in a separate offline worker. The experiment used PyTorch 2.10.0 and Transformers 5.21.0.dev0. Loading Qwen3 in FP32 requires roughly 6.4 GiB for weights alone. Allow additional memory and free disk space for temporary shards and swap. Run one profile at a time on memory-constrained machines.
 
 ```bash
-python3 examples/parity_qwen.py build/qwen-parity --torch-python "$TORCH_PYTHON"
+python3 src/examples/parity_qwen.py build/qwen-parity --torch-python "$TORCH_PYTHON"
 ```
 
 The harness processes one temporary deployment at a time and shares a reference archive across profiles for the same checkpoint. Open `build/qwen-parity/index.html` locally. For a smaller run add `--case qwen25-tp2` or `--case qwen3-tp2`. Use a fresh output directory. The reports include model names, top token IDs, error samples and statistics. Treat them as sensitive when working on private inputs.
@@ -22,11 +24,11 @@ To inspect a deployed bundle, set `SOURCE` to the original Qwen2.5-0.5B snapshot
 
 ```bash
 ids=785,6722,315,9625,374
-tools/morpharc parity build/qwen25-tp2 --ids "$ids" --source "$SOURCE" \
+src/tools/morpharc parity build/qwen25-tp2 --ids "$ids" --source "$SOURCE" \
   --torch-python "$TORCH_PYTHON" --out build/compare.html --json build/errors.json --web
-tools/morpharc inspect build/qwen25-tp2 --format distributed
-tools/morpharc run build/qwen25-tp2 --ids "$ids" --rank 1 --trace --filter 'layers.22.*'
-tools/morpharc run build/qwen25-tp2 --ids "$ids" --rank 0 --step
+src/tools/morpharc inspect build/qwen25-tp2 --format distributed
+src/tools/morpharc run build/qwen25-tp2 --ids "$ids" --rank 1 --trace --filter 'layers.22.*'
+src/tools/morpharc run build/qwen25-tp2 --ids "$ids" --rank 0 --step
 ```
 
 The Metal debugger executes the entire prefix on all ranks before interactive stepping. This keeps every collective in order while the user pauses. Press Enter to advance, `p` to inspect the actual captured tensor and `q` to exit. Omit `--rank` with `--tensor` to read the reassembled value. The logical graph marks attention scores, probabilities and the interior SiLU activation as unobserved. The rank graph shows the fused operations. Metal applies final normalization to the last token only.
@@ -69,7 +71,7 @@ For a provisioned multi-host Ring job, use the [distributed deployment contract]
 mkdir build/capture
 mlx.launch --backend ring --hostfile hosts.json -- python3 -m morpharc_debug.capture \
   build/qwen25-tp2 '[785,6722,315,9625,374]' build/capture --cached
-tools/morpharc parity build/qwen25-tp2 --ids 785,6722,315,9625,374 \
+src/tools/morpharc parity build/qwen25-tp2 --ids 785,6722,315,9625,374 \
   --capture build/capture --reference reference.npz --out build/replay.html
 ```
 

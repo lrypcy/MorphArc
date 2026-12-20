@@ -1,0 +1,3 @@
+#!/bin/sh
+PYTHON_DIR=$(cd "$(dirname "$0")/../python" && pwd) || exit 1
+PYTHONPATH="$PYTHON_DIR${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m morpharc_debug.cli "$@"

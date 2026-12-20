@@ -1,5 +1,7 @@
 # Decoder compilation and deployment
 
+For Python imports and module commands, follow the [source setup](development.md#source-layout) once per shell.
+
 ## Input contract
 
 For Llama, use a Hugging Face directory with config.json and either model.safetensors or local shards listed in model.safetensors.index.json. Source tensors may be F32, F16 or BF16. The Llama path expects dense bias-free projections, RMSNorm, standard half-rotation RoPE and SiLU gating. It supports MHA, GQA, MQA, tied embeddings and a single optional EOS. One session owns one sequence. Prompt length may vary within the compiled KV capacity.
@@ -13,12 +15,12 @@ The [pinned SmolLM2-135M checkpoint](https://huggingface.co/HuggingFaceTB/SmolLM
 Follow the [Release build](index.md) first. Use fresh compile destinations and reuse them for run and verify. The following is a standalone sequence. Skip previously completed fetch or compile steps.
 
 ```bash
-python3 examples/fetch_smol.py build/smol
-python3 -m morpharc_llm plan build/smol --pp 2 --devices examples/devices.json > build/plan.json
+python3 src/examples/fetch_smol.py build/smol
+python3 -m morpharc_llm plan build/smol --pp 2 --devices src/examples/devices.json > build/plan.json
 python3 -m morpharc_llm compile build/smol build/cpu-model --target cpu --precision fp32
 python3 -m morpharc_llm verify build/cpu-model build/smol
 python3 -m morpharc_llm run build/cpu-model --prompt 'Once upon a time' --tokens 8
-python3 -m morpharc_llm compile build/smol build/stages --pp 2 --devices examples/devices.json
+python3 -m morpharc_llm compile build/smol build/stages --pp 2 --devices src/examples/devices.json
 mlx.launch --backend ring -n 2 -- python3 -m morpharc_llm run build/stages --distributed --prompt 'Once upon a time' --tokens 8 --repeat 3 --warmup 1
 python3 -m morpharc_llm compile build/smol build/six --tp 3 --pp 2 --capacity 256
 mlx.launch --backend ring -n 6 -- python3 -m morpharc_llm verify build/six build/smol --distributed
@@ -28,9 +30,9 @@ Keep the double dash after launcher options so MLX passes --repeat to the decode
 
 ## Compiler and runtime contracts
 
-1. ir.py validates head groups, layer coverage, divisibility and precision. Each rank's Program records instructions, weight slices, KV capacity and resident weight bytes.
+1. ir.py validates head groups, layer coverage, divisibility and precision. The C++ compiler in `src/native/compiler/decoder.cpp` lowers each rank into instructions, weight slices, KV capacity and resident weight bytes. Placement uses the same slice builder to account for projection bias, tied weights and quantization scales.
 2. checkpoint.py validates indices, file bounds, offsets and shapes before mapping shards. compiler.py packs Q/K/V and gate/up by rank and publishes the directory after all ranks complete. Each rank reconstructs the plan and checks the local digest. Digests detect corruption. Only load trusted artifacts.
-3. native.py embeds weight offsets, layer IDs and dimensions in MLIR, lowers through LLVM and links C++20 kernels with Accelerate. Output projections include the residual. Online attention maintains a running maximum, denominator and weighted values. The native backend runs FP32 on one rank and prefills token by token. Deploy decoder.so, weights.bin, manifest.json, the Python package, NumPy and optionally tokenizer.json on a compatible host.
+3. The C++ decoder emitter embeds weight offsets, layer IDs and dimensions in MLIR. The Python driver in native.py lowers through LLVM and links C++20 kernels with Accelerate. Output projections include the residual. Online attention maintains a running maximum, denominator and weighted values. The native backend runs FP32 on one rank and prefills token by token. Deploy decoder.so, weights.bin, manifest.json, the Python package, its matching `_morpharc_core.so` in `MORPH_BUILD`, NumPy and optionally tokenizer.json on a compatible host.
 4. backend.py executes rank instructions with MLX Metal matrix products, RoPE, RMSNorm, grouped attention and compiled SwiGLU. Each layer allocates KV on first use. Reset changes the logical length, and reads stay within the populated prefix. The Metal package requires MLX at runtime.
 5. reference.py recomputes each full prefix from the source weights with dense NumPy operations. It shares config parsing and checkpoint reading with the compiler. Verification checks chunked prefill and cached decoding. The maximum relative L2 is the largest norm of the error divided by max(reference norm, 1e-9) across checked positions.
 
@@ -46,15 +48,15 @@ Pure pipeline parallelism sends hidden states between adjacent stages and proces
 
 KV bytes per rank equal 2 × local layers × capacity × local KV heads × head dimension × bytes per element. --budget-mib limits weights plus full KV. Workspace, allocator reserves, compilation peaks, OS and communication memory are additional. --devices accepts per-rank MiB and GB/s. placement.py uses dynamic programming over contiguous cuts to minimize the largest ratio of resident bytes to bandwidth within budget. This estimate excludes compute, network and caches. The illustrative 128/256 MiB and 100/200 GB/s profile assigns 7 and 23 layers with 107560704 and 223990656 resident bytes.
 
-For a trusted cluster, provision matching Python, MLX, project paths, manifest.json, each local rank-N.safetensors and any tokenizer.json. Align an existing hostfile with the rank and budget order. A two-host command template is `mlx.launch --backend ring --hostfile hosts.json -- python3 -m morpharc_llm run build/stages --distributed --ids 504,3575,282 --tokens 8`. Set an external job timeout. Startup compares manifest and request digests, but a missing peer or pre-group failure can leave others waiting. Physical multi-host execution remains unverified.
+For a trusted cluster, provision matching Python, MLX, project paths, manifest.json, each local rank-N.safetensors and any tokenizer.json. Set `PYTHONPATH` to the checkout’s `src/python` directory on each host and provide its matching native extension in `build/` or `MORPH_BUILD`. Each worker regenerates the rank plans when validating a bundle. Align an existing hostfile with the rank and budget order. A two-host command template is `mlx.launch --backend ring --hostfile hosts.json -- python3 -m morpharc_llm run build/stages --distributed --ids 504,3575,282 --tokens 8`. Set an external job timeout. Startup compares manifest and request digests, but a missing peer or pre-group failure can leave others waiting. Physical multi-host execution remains unverified.
 
 ## Validation
 
 ```bash
 ctest --test-dir build --output-on-failure
 TEST_METAL=1 ctest --test-dir build -V
-python3 examples/validate_llm.py build/smol build/bench-new
-PYTHONPATH="$PWD" mlx.launch --backend ring -n 2 -- python3 tests/check_ranks.py build/bench-new/pp2
+python3 src/examples/validate_llm.py build/smol build/bench-new
+PYTHONPATH="$PWD/src/python" mlx.launch --backend ring -n 2 -- python3 src/tests/check_ranks.py build/bench-new/pp2
 ```
 
 Offline tests synthesize two mixed-dtype source shards. The seven-case device suite needs MLX, Metal and about 2.4 GiB for artifacts. It checks launcher errors, counts, per-rank traces, numerical thresholds and fixed tokens for unquantized runs. The two-rank fault test requires both processes to reject mismatched requests and a missing artifact.

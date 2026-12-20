@@ -1,0 +1,66 @@
+{
+  "host": "Apple M1 Pro",
+  "physical_chips": 1,
+  "python": "3.14.3",
+  "build": "Release",
+  "baseline": "9ffeb03",
+  "comparison": {
+    "seed": 17,
+    "graphs": 500,
+    "placements": 162,
+    "mismatches": 0
+  },
+  "passes": {
+    "warmups": 1,
+    "repeats": 5,
+    "nodes": [
+      100,
+      1000,
+      10000
+    ],
+    "python_median_ms": [
+      2.838,
+      27.785,
+      307.249
+    ],
+    "native_api_median_ms": [
+      0.126,
+      1.042,
+      13.188
+    ]
+  },
+  "smollm2_max_relative_l2": {
+    "cpu": 1.2035876352456398e-05,
+    "metal32": 1.4201288649928756e-05,
+    "metal16": 0.01595134474337101,
+    "tp3": 0.01677456684410572,
+    "pp2": 0.01595134474337101,
+    "hybrid": 0.006792034953832626,
+    "mixed": 0.18022602796554565
+  },
+  "qwen_generation_checks_passed": 3,
+  "qwen2_cpu": {
+    "original_relative_l2": 2.47272e-06,
+    "edited_relative_l2": 2.50372e-06,
+    "paired_per_run": 340,
+    "unpaired_per_run": 96
+  },
+  "qwen25_metal_tp2": {
+    "ids": [
+      785,
+      6722,
+      315,
+      9625,
+      374
+    ],
+    "reference": "Transformers FP32",
+    "logits_relative_l2": 0.0025713813476990616,
+    "top5_overlap": 1.0,
+    "paired": 316,
+    "unpaired": 120,
+    "above_002": 17,
+    "first_above": "layers.21.output",
+    "nodes_per_rank": 414,
+    "communication_events_per_rank": 50
+  }
+}

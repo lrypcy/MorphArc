@@ -18,4 +18,4 @@ jobs:
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER=/usr/bin/clang++ -DCMAKE_OBJCXX_COMPILER=/usr/bin/clang++
           cmake --build build
           ctest --test-dir build --output-on-failure
-          bash examples/run.sh
+          bash src/examples/run.sh

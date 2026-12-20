@@ -1,13 +1,15 @@
 # Deploy Qwen locally
 
+For Python imports and module commands, follow the [source setup](development.md#source-layout) once per shell.
+
 MorphArc accepts dense, full-attention Qwen2, Qwen2.5 and Qwen3 text checkpoints in Hugging Face safetensors format. The profiles below use one Apple Silicon host. The tensor-parallel example uses two processes on the same chip. Ollama GGUF, Qwen-VL, MoE, Qwen3.5 and sliding-window attention are outside this implementation.
 
 ## Try the deployed models
 
-Run from the repository root. The smoke harness (`examples/qwen_smoke.py`) prints the actual command, response, output IDs, first-token time and elapsed time for each case. It stops on an unexpected response, worker error or rank count.
+Run from the repository root. The smoke harness (`src/examples/qwen_smoke.py`) prints the actual command, response, output IDs, first-token time and elapsed time for each case. It stops on an unexpected response, worker error or rank count.
 
 ```bash
-python3 examples/qwen_smoke.py
+python3 src/examples/qwen_smoke.py
 ```
 
 | Directory | Source | Target | Context | Smoke check |
@@ -28,10 +30,10 @@ For a direct comparison against the original Transformers checkpoint, see [frame
 
 ## Rebuild and verify
 
-Complete the [Release build](index.md#build) first. Metal profiles require MLX and a GPU. The validation script (`examples/validate_qwen.py`) pins local revisions and reads the default Hugging Face hub cache or --hub. It does not download weights. Allow about 6 GiB for the three outputs plus temporary memory and disk headroom. Use --case qwen2-cpu to test only the native path.
+Complete the [Release build](index.md#build) first. Metal profiles require MLX and a GPU. The validation script (`src/examples/validate_qwen.py`) pins local revisions and reads the default Hugging Face hub cache or --hub. It does not download weights. Allow about 6 GiB for the three outputs plus temporary memory and disk headroom. Use --case qwen2-cpu to test only the native path.
 
 ```bash
-python3 examples/validate_qwen.py
+python3 src/examples/validate_qwen.py
 ```
 
 The script compiles missing directories, checks existing deployment profiles, compares full logits to a NumPy reference and checks greedy generation and rank traces. It writes build/qwen-results.json and per-rank traces. Reuse a bundle only with its original source revision. For another compatible snapshot, supply a local directory and a new destination.

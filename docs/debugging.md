@@ -1,5 +1,7 @@
 # Graph debugger
 
+For Python imports and module commands, follow the [source setup](development.md#source-layout) once per shell.
+
 ## Contract
 
 For rank-local Metal graphs and communication, use [framework parity](parity.md). The CPU interpreter accepts a matrix JSON program or a trusted single-rank FP32 decoder bundle. It uses the same named operations for inspection, step execution, graph diffs and HTML. Each decoder operation consumes a full prefix. Nodes expose their data dependencies, shape, dtype and parameters. The interpreter reads the packed checkpoint without changing it. CPU compilation emits a new native schedule and keeps the original weight layout.
@@ -14,13 +16,13 @@ For rank-local Metal graphs and communication, use [framework parity](parity.md)
 
 ## Run the Qwen walkthrough
 
-From the repository root, complete the [Release build](index.md#build). If the CPU bundle is missing, prepare it from the [local Qwen checkpoint](qwen.md) with `python3 examples/validate_qwen.py --case qwen2-cpu`.
+From the repository root, complete the [Release build](index.md#build). If the CPU bundle is missing, prepare it from the [local Qwen checkpoint](qwen.md) with `python3 src/examples/validate_qwen.py --case qwen2-cpu`.
 
 ```bash
-bash examples/debug_qwen.sh
+bash src/examples/debug_qwen.sh
 ```
 
-Open the [local report](http://127.0.0.1:8766/) on the same computer. The harness prints the typed graph and timing for layer 12, evaluates all layers, changes one activation, compiles both versions and checks their results. It writes the transcript to `session.log` and serves only the `web` directory of a fresh run under `build/`. Press Ctrl+C to stop serving. The standalone `web/index.html` continues to work offline. To choose a bundle, zero-based layer and port, use `bash examples/debug_qwen.sh build/qwen2-cpu 12 8767`.
+Open the [local report](http://127.0.0.1:8766/) on the same computer. The harness prints the typed graph and timing for layer 12, evaluates all layers, changes one activation, compiles both versions and checks their results. It writes the transcript to `session.log` and serves only the `web` directory of a fresh run under `build/`. Press Ctrl+C to stop serving. The standalone `web/index.html` continues to work offline. To choose a bundle, zero-based layer and port, use `bash src/examples/debug_qwen.sh build/qwen2-cpu 12 8767`.
 
 | View | What to do |
 | --- | --- |
@@ -32,18 +34,18 @@ Select **Edit** for the effect of the change. **Original CPU** and **Edited CPU*
 
 ## CLI
 
-Use `tools/morpharc` or `python3 -m morpharc`. Give each output a fresh path. The following commands use the same five token IDs as the walkthrough.
+Use `src/tools/morpharc` or `python3 -m morpharc`. Give each output a fresh path. The following commands use the same five token IDs as the walkthrough.
 
 ```bash
 model=build/qwen2-cpu
 ids=785,6722,315,9625,374
-tools/morpharc inspect "$model" --graph --length 5
-tools/morpharc run "$model" --ids "$ids" --trace --filter 'layers.12.*'
-tools/morpharc run "$model" --ids "$ids" --step
-tools/morpharc diff "$model" --edits examples/debug-qwen.json
-tools/morpharc run "$model" --ids "$ids" --compiled --edits examples/debug-qwen.json
-tools/morpharc compare "$model" --ids "$ids" --per-node
-tools/morpharc debug "$model" --ids "$ids" --layer 12 --edits examples/debug-qwen.json --out build/qwen-report.html --web
+src/tools/morpharc inspect "$model" --graph --length 5
+src/tools/morpharc run "$model" --ids "$ids" --trace --filter 'layers.12.*'
+src/tools/morpharc run "$model" --ids "$ids" --step
+src/tools/morpharc diff "$model" --edits src/examples/debug-qwen.json
+src/tools/morpharc run "$model" --ids "$ids" --compiled --edits src/examples/debug-qwen.json
+src/tools/morpharc compare "$model" --ids "$ids" --per-node
+src/tools/morpharc debug "$model" --ids "$ids" --layer 12 --edits src/examples/debug-qwen.json --out build/qwen-report.html --web
 ```
 
 During stepping, press Enter to advance, type `p` to print the current value or `q` to exit. A trace filter changes printing only. Use `--tensor layers.12.activation` to inspect one captured value or `--dump-tensors build/trace.npz` to save all observed values locally. Treat these files as sensitive. The interpreter limits a capture to 512 MiB. Prefer shorter prefixes or streaming steps for large models.
@@ -51,10 +53,10 @@ During stepping, press Enter to advance, type `p` to print the current value or 
 Use `edit MODEL --replace layers.12.activation=relu --out build/change.json` to save a decoder recipe for `--edits`. Decoder recipes support layer-local SiLU and ReLU plus positive finite `eps` and `theta` attributes. Matrix edits use the [matrix recipe format](editing.md) and save a new matrix program. The debugger preserves public signatures.
 
 ```bash
-tools/morpharc opt examples/mlp.json --print-ir-before-all --print-ir-after-all
-tools/morpharc compile examples/mlp.json --emit asm
-tools/morpharc compile build/qwen2-cpu --edits examples/debug-qwen.json --emit mlir
-tools/morpharc visualize examples/mlp.json --out build/mlp.html
+src/tools/morpharc opt src/examples/mlp.json --print-ir-before-all --print-ir-after-all
+src/tools/morpharc compile src/examples/mlp.json --emit asm
+src/tools/morpharc compile build/qwen2-cpu --edits src/examples/debug-qwen.json --emit mlir
+src/tools/morpharc visualize src/examples/mlp.json --out build/mlp.html
 ```
 
 The matrix pipeline records common subexpression elimination, fusion and arena planning. The decoder records one lowering to the rank schedule. Inspect `passes`, `mlir`, `lowered`, `llvm` or `asm` with `compile --emit`. Decoder assembly covers the generated schedule and calls into external kernels. The `kernel` view aliases MLIR. The `runtime` view shows the decoder rank plan or optimized matrix graph. Use `visualize` for structure alone and `debug` for measured differences.

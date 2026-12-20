@@ -2,6 +2,32 @@
 
 The coding agent maintains the design, implementation and test evidence together. Start from the [repository instructions](https://github.com/lrypcy/MorphArc/blob/main/AGENTS.md). Work through these steps for each new architecture or edit.
 
+## Source layout
+
+Keep implementation code, runnable examples and tests under `src/`. Repository-level files configure builds, continuous integration and documentation. Generated artifacts stay under `build/` or the directory selected with `MORPH_BUILD`.
+
+| Directory | Contents |
+| --- | --- |
+| `src/python/` | Matrix API and deployment entry points, compiler, decoder and debugger packages |
+| `src/native/compiler/` | C++20 SSA, transforms, arena planning, MLIR, MARC, decoder lowering and placement |
+| `src/native/bindings/` | CPython stable ABI adapter and exception conversion |
+| `src/native/` | Runtime kernels, native decoder and Objective-C++ Metal dispatch |
+| `src/tools/` | Command-line launcher |
+| `src/examples/` | Runnable examples, validation harnesses, model recipes and JSON inputs |
+| `src/tests/` | Unit, integration and distributed fault checks |
+
+Complete the [Release build](index.md#build) first. Run commands from the repository root. For Python imports and `python3 -m` commands, add the source directory to the current shell once. CTest and the CLI launcher set their own import path.
+
+```bash
+export PYTHONPATH="$PWD/src/python${PYTHONPATH:+:$PYTHONPATH}"
+python3 -c 'import morpharc as arc; print(arc.BUILD)'
+src/tools/morpharc inspect src/examples/mlp.json
+```
+
+The default build produces `build/_morpharc_core.so`. Set `MORPH_BUILD` to the absolute path of another build directory before importing MorphArc. Rebuild after compiler or binding changes and restart long-running Python processes to load the new module. The loader reports a missing module explicitly.
+
+After moving source files, configure CMake again. Verify a clean build, native replay, standalone CLI startup, debugger HTML generation and a distributed Qwen smoke check. Keep the default build path independent of the caller's working directory.
+
 ## Specify the contract
 
 Identify the source revision, architecture tag, tensor names, shapes, precision, tokenizer and supported targets. Describe the transformation, which values may change and which must remain invariant. Include version handling, memory estimates, unsupported variants and an acceptance test before editing implementation code.
