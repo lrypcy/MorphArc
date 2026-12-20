@@ -1,4 +1,4 @@
-#include "decoder.h"
+#include "partition.h"
 #include <algorithm>
 #include <iostream>
 
@@ -22,6 +22,17 @@ void matrix() {
       {{"x", {3, 5}}, {"b", {1, 5}}},
       {{"a", "add", "x", "b"}, {"y", "relu", "a"}, {"dead", "relu", "x"}},
       "y"};
+  auto pieces = splitGraph(src, {1});
+  expect(pieces[0].outputs == vector<string>{"a"} &&
+             pieces[1].inputs.size() == 1,
+         "wrong graph boundary");
+  auto signature = src;
+  signature.nodes.clear();
+  expect(joinGraph(signature, pieces).values.back().name == "y",
+         "matrix link failed");
+  pieces[1].inputs.front().second = {2, 5};
+  reject([&] { joinGraph(signature, pieces); });
+  reject([&] { splitGraph(src, {2}); });
   auto g = verify(src);
   expect(g.values.back().offset == -1, "dead code is live");
   auto history = run(g, {"cse", "fuse", "coalesce"});
@@ -83,6 +94,24 @@ void decoder() {
     reject<std::length_error>([&] { place(d, vector<Device>(4, {1, 100})); });
   }
   reject([&] { lower(d, 4); });
+  auto parts = partition(d);
+  std::reverse(parts.begin(), parts.end());
+  auto edges = arc::link(d, parts);
+  expect(edges.size() == 40 && edges.front().from == 0 &&
+             edges.back().kind == "all_gather",
+         "incomplete collective plan");
+  parts[1].instructions[1].op = "gather";
+  reject([&] { arc::link(d, parts); });
+  parts[1] = parts[0];
+  reject([&] { arc::link(d, parts); });
+  d.tp = 1;
+  auto pipeline = partition(d);
+  auto transfers = arc::link(d, pipeline);
+  expect(transfers.size() == 1 && transfers[0].to == 1 &&
+             transfers[0].elements == d.hidden,
+         "missing pipeline boundary");
+  pipeline[0].width++;
+  reject([&] { arc::link(d, pipeline); });
   d.tp = d.pp = 1;
   d.bounds = {0, 4};
   d.bytes = 4;

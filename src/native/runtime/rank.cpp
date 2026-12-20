@@ -2,7 +2,10 @@
 namespace arc {
 RankRuntime::RankRuntime(const Decoder &d, I rank)
     : program(lower(d, rank)), tp(d.tp), pp(d.pp), owner((pp - 1) * tp) {}
-void RankRuntime::forward(RankDevice &device, bool greedy) const {
+void RankRuntime::forward(RankDevice &device, bool greedy,
+                          bool isolated) const {
+  if (isolated && tp != 1)
+    throw std::invalid_argument("isolated stages require a single TP lane");
   const bool ordered = tp > 2 || (tp > 1 && pp > 1);
   if (greedy && (tp == 1 || pp != 1))
     throw std::invalid_argument("greedy gather requires pure TP");
@@ -10,7 +13,11 @@ void RankRuntime::forward(RankDevice &device, bool greedy) const {
     const auto &op = program.ops[i];
     const auto &code = op.op;
     device.begin(i);
-    if (code == "send" || code == "recv") {
+    if (isolated && code == "recv")
+      device.compute({"import_hidden", -1, -1, {}});
+    else if (isolated && code == "send")
+      device.fence();
+    else if (code == "send" || code == "recv") {
       device.exchange(code == "send" ? Exchange::Send : Exchange::Receive,
                       op.argument, false);
     } else if (code == "reduce" || code == "gather" || code == "gather_tail") {

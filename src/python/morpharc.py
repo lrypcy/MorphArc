@@ -316,6 +316,10 @@ def main():
 
 
 def __getattr__(name):
+    if name in {"partition", "compile_part", "link", "reshard", "merge", "run_part"}:
+        from morpharc_compiler import partition
+
+        return getattr(partition, name)
     if name in {
         "load",
         "Model",
@@ -336,6 +340,13 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) > 1 and sys.argv[1] in {
+        "partition",
+        "link",
+        "merge",
+        "compile-part",
+        "run-part",
+        "reshard",
+        "asm",
         "inspect",
         "run",
         "opt",

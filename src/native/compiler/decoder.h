@@ -23,6 +23,7 @@ struct Program {
   vector<Slice> slices;
   vector<Instruction> ops;
 };
+I rankCount(const Decoder &);
 Program lower(const Decoder &, I rank);
 struct Device {
   double budgetMiB, bandwidth;

@@ -21,7 +21,22 @@ The smoke harness checks short answers. The full [Qwen suite](qwen.md) compares 
 
 One Apple M1 Pro ran the three profiles. TP2 used two processes. The English arithmetic prompt produced a full equation, which required a larger generation budget than a bare two-digit answer. The harness checks either exact form. These results do not establish long-context or physical multi-chip behavior.
 
-The Release build passed the standalone C++ compiler and runtime tests and all 57 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+The Release build passed the standalone C++ compiler and runtime tests and all 65 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+
+## Partition round trip
+
+Prepare the local checkpoints, TP2 bundles and saved FP32 references using the first code block in [Native runtime comparison](#native-runtime-comparison). Keep the two original snapshots in the Hugging Face cache or point `--hub` at its hub directory. The [partition guide](partition.md) documents each command. Use a fresh output directory and allow at least 6 GiB of temporary space beyond the existing bundles, with extra room for swap and system activity.
+
+```bash
+export PYTHONPATH="$PWD/src/python"
+python3 -u src/examples/validate_partition.py build/partition-verified
+```
+
+The harness runs separate CLI processes for compilation and isolated prefill. It reverses the rank order for linking, performs live PP2 inference and checks rank count, send/receive order, peers, payload size and identical boundary values. It requires exact logits and generated IDs against the unpartitioned FP16 deployment, identical top-1 against saved FP32 logits and maximum relative L2 at most 0.02 across prefill and five cached positions. The HTML files expose aligned and unpaired intermediate tensors separately.
+
+The Qwen2.5 case merges the linked PP2 weights. The Qwen3 case merges the original TP2 shards after releasing the temporary PP2 deployment. Keeping both a complete Qwen3 PP2 bundle and its dense export exhausted temporary disk space during a separate trial. For both cases, compare every original weight after the FP16 cast, rebuild stages from the exported checkpoint one at a time, require byte-identical rank files by SHA-256 and rerun prefill. Qwen3 stores a redundant tied head in its original checkpoint. Compare both original names to the single restored embedding.
+
+The offline suite also covers FP32 and FP16 conversions through TP, PP and hybrid layouts, altered program and communication records, conflicting replicas, insufficient storage, branch fan-out, skipped stages and corrupt bytecode. The Metal suite covers isolated three-stage pipelines and report generation. See [measured results](status.md#pipeline-round-trip).
 
 ## Native runtime comparison
 

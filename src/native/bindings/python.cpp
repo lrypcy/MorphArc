@@ -188,6 +188,16 @@ Obj assembly(Obj, Obj args) {
   });
 }
 PyMethodDef methods[] = {
+    {"split_matrix",splitMatrix,METH_VARARGS,"Find live SSA boundaries."},
+    {"join_matrix",joinMatrix,METH_VARARGS,"Verify and join SSA segments."},
+    {"partition", partitionPlan, METH_VARARGS,
+     "Partition the decoder into rank programs."},
+    {"link", linkParts, METH_VARARGS,
+     "Verify subgraph boundaries and link rank programs."},
+    {"storage_shapes", storageShapes, METH_VARARGS,
+     "Inspect fused weight dimensions."},
+    {"redistribute", redistributeWeights, METH_VARARGS,
+     "Stream between packed and unsharded layouts."},
     {"assemble", assembly, METH_VARARGS, "Expand verified tensor assembly."},
     {"execute", runVM, METH_VARARGS, "Run the matrix DAG on native workers."},
     {"tune", autotune, METH_VARARGS, "Benchmark kernel schedules."},

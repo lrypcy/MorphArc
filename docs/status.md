@@ -2,6 +2,21 @@
 
 See the [compiler guide](init.md) for architecture, [decoder results](llm.md) for the seven-case model suite and [raw model data](results/smollm2.json) for token IDs, error thresholds and timings.
 
+## Pipeline round trip
+
+On one Apple M1 Pro, compare an FP16 single-rank deployment with two linked pipeline stages using MLX Ring. The [reproduction steps](testing.md#partition-round-trip) and [raw samples](results/partition.json) include fixed checkpoint revisions, five input IDs, generated tokens and measured transfers. Each layout ran two fresh sessions in A/B/B/A order. Each session ran one warmup and five timed eight-token generations. TTFT is the median of ten first-token times. Decode throughput divides 70 subsequent tokens by their total duration. Compilation, loading, isolated file handoff, tracing and merging are outside the timings.
+
+| Model | Layers per stage | TTFT ms, single → PP2 | Decode tokens/s, single → PP2 | Change | Max relative L2 vs FP32 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Qwen2.5-0.5B | 10 + 14 | 17.91 → 21.55 | 116.84 → 93.19 | −20.2% | 0.010882 |
+| Qwen3-1.7B | 14 + 14 | 49.94 → 53.74 | 42.20 → 34.97 | −17.1% | 0.012329 |
+
+The linked and single-rank FP16 logits were identical for all 12 comparisons. The generated eight-token sequences matched for each model. All top-1 predictions matched FP32. Relative L2 exceeded 0.02 on 5 of 316 aligned Qwen2.5 intermediate tensors and 0 of 424 for Qwen3. There were 120 and 140 unpaired observations respectively. The two send payloads were 8,960 and 20,480 bytes per five-token prefix.
+
+The restored checkpoints matched 290 Qwen2.5 and 311 Qwen3 source tensor names after FP16 conversion, with zero differing elements. The 311 Qwen3 names correspond to 310 unique tensors. All four independently rebuilt stage files matched their initial digests and both isolated prefill results matched the single-rank outputs. The static MLP CLI example also matched the linked VM exactly and differed from NumPy by at most 5.59e-9 with seed 15.
+
+Two local ranks share a single GPU and this test generates one sequence at a time. Local measurements varied with system load. These figures do not establish physical multi-chip speedup or concurrent throughput.
+
 ## Native runtime on Qwen
 
 The same Apple M1 Pro ran revision `c1d4902` (A) and the C++ rank controller (B) in A/B/B/A order. Each profile used the same local FP16 weights, five input IDs and eight generated tokens. Each fresh session ran one warmup followed by five timed generations. The table pools ten generations per revision. TTFT is the median time to the first token. Decode throughput divides 70 subsequent tokens by their total time. Loading, tokenization, reference inference and per-rank tracing were outside the timed region. See [raw samples](results/runtime.json) and [reproduction steps](testing.md#native-runtime-comparison).
@@ -53,4 +68,4 @@ Priorities include persistent Metal buffers, transfer profiling, multi-host test
 
 ## Release checks
 
-The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 57 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.
+The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 65 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.

@@ -45,6 +45,7 @@ nav:
       - Graph compiler: init.md
       - Native runtime and assembly: runtime.md
       - Decoder and parallelism: llm.md
+      - Partition, link and reshard: partition.md
       - Editing and ONNX: editing.md
   - Development:
       - Agent workflow: development.md

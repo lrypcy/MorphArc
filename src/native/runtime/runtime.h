@@ -44,7 +44,7 @@ struct RankRuntime {
   Program program;
   I tp, pp, owner;
   RankRuntime(const Decoder &, I rank);
-  void forward(RankDevice &, bool greedy) const;
+  void forward(RankDevice &, bool greedy, bool isolated = false) const;
   void synchronize(Transport &) const;
 };
 void checkStartup(const vector<vector<I>> &packets, I world);

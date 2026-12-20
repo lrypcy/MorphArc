@@ -9,6 +9,9 @@ from . import Compiler, Interpreter, load, compare, visualize, parity, trace_met
 def parse():
     p = argparse.ArgumentParser(prog="morpharc", description=__doc__)
     cmd = p.add_subparsers(dest="command", required=True)
+    from .partition_cli import register
+
+    register(cmd)
     from morpharc_compiler.assembly import ABIS, PROFILES
 
     asm = cmd.add_parser("asm", help="compile a trusted Arm assembly kernel")
@@ -343,6 +346,9 @@ def run_metal(a, m, data):
 
 def main():
     a = parse()
+    if hasattr(a, "operation"):
+        print(a.operation(a))
+        return
     if a.command == "asm":
         from morpharc_compiler.assembly import compile_kernel
 
@@ -406,7 +412,12 @@ def main():
         if a.command == "debug":
             return debug(a, original, m, data)
         if a.command == "visualize":
-            visualize(m, a.out, length=len(data) if m.decoder else 1)
+            visualize(
+                m,
+                a.out,
+                length=len(data) if m.decoder else 1,
+                ids=data if m.metal and (a.ids or a.prompt) else None,
+            )
             if a.web:
                 import webbrowser
 

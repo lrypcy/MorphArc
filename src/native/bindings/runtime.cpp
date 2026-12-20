@@ -130,7 +130,9 @@ struct MetalDevice : RankDevice {
     const auto &code = op.op;
     if (code == "attention" || code == "swiglu" || code == "zero_partial")
       residual = keep(x.get());
-    if (code == "residual") {
+    if (code == "import_hidden")
+      x = keep(tokens);
+    else if (code == "residual") {
       x = own(PyNumber_Add(x.get(), residual.get()));
       residual.reset();
     } else if (code == "embed")
@@ -196,7 +198,8 @@ Obj forward(Obj, Obj args) {
   return protect([&] {
     auto &p = plan(at(args, 0));
     MetalDevice device(at(args, 1), at(args, 2));
-    p.forward(device, at(args, 3) == Py_True);
+    p.forward(device, at(args, 3) == Py_True,
+              count(args) == 5 && at(args, 4) == Py_True);
     return std::move(device.x);
   });
 }

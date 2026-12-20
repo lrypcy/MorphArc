@@ -104,4 +104,10 @@ Obj rankPlan(Obj, Obj);
 Obj forward(Obj, Obj);
 Obj choose(Obj, Obj);
 Obj startup(Obj, Obj);
+Obj splitMatrix(Obj,Obj);
+Obj joinMatrix(Obj,Obj);
+Obj partitionPlan(Obj, Obj);
+Obj linkParts(Obj, Obj);
+Obj storageShapes(Obj, Obj);
+Obj redistributeWeights(Obj, Obj);
 } // namespace binding

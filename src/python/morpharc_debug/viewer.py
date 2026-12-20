@@ -10,6 +10,7 @@ def visualize(
     path,
     *,
     length=1,
+    ids=None,
     edited=None,
     reference=None,
     modified=None,
@@ -17,6 +18,12 @@ def visualize(
     native=None,
     edited_native=None
 ):
+    trace = None
+    if ids is not None:
+        from .metal import trace_metal
+
+        trace = trace_metal(model, ids)
+        length = len(ids)
     nodes = model.nodes(length)
     other = {n.name: n for n in edited.nodes(length)} if edited else {}
     data = dict(
@@ -40,7 +47,41 @@ def visualize(
     ]:
         if report:
             data["comparisons"][key] = dict(**report.summary(), metrics=report.nodes)
+    if trace:
+        data["ranks"] = [
+            dict(
+                rank=r.rank,
+                lane=r.lane,
+                stage=r.stage,
+                events=r.events(),
+                nodes=r.rows,
+                before=[step.trace() for step in r.steps()],
+                after=[],
+                comparisons={},
+                changes={},
+            )
+            for r in trace.ranks
+        ]
+        add_topology(data, model)
     return write_report(data, path)
+
+
+def add_topology(data, model):
+    data["topology"] = dict(
+        tp=model.layout.tp,
+        pp=model.layout.pp,
+        precision=model.layout.precision,
+        family=model.m.family,
+        hidden=model.m.hidden,
+        capacity=model.layout.capacity,
+        layers=model.m.layers,
+    )
+    for local, program in zip(data["ranks"], model.programs):
+        local.update(
+            layers=program["layers"],
+            weightBytes=program["weight_bytes"],
+            kvBytes=program["kv_bytes"],
+        )
 
 
 def write_report(data, path):
@@ -50,7 +91,7 @@ def write_report(data, path):
     template = Path(__file__).with_name("viewer.html").read_text()
     script = (
         Path(__file__).with_name("parity_view.js").read_text()
-        if "parity" in data
+        if "parity" in data or "topology" in data
         else ""
     )
     template = template.replace("/*PARITY_VIEW*/", script)

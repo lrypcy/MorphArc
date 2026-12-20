@@ -12,7 +12,7 @@ function switchRank(index, key, target) {
   for (const i of layers) $("layer").add(new Option("Layer "+i,i));
   $("results").hidden = true;
   $("search").value = "";
-  const selected = byName.get(key) || byName.get(report().first_difference) || nodes[0];
+  const selected = byName.get(key) || byName.get(report()?.first_difference) || nodes[0];
   choose(selected, target);
 }
 function addTable(columns) {
@@ -83,18 +83,63 @@ function parityTable() {
       row.insertCell().textContent=v;
   }
 }
-if (summary) {
-  $("model").textContent += " · "+summary.precision+" · TP "+summary.tp+" / PP "+summary.pp;
+function subgraphs() {
+  const t=globalGraph.topology;
+  $("title").textContent="Deployment graph";
+  $("subtitle").textContent=t.layers+" layers · "+t.pp+" stages · "+t.tp+" lane"+(t.tp===1?"":"s")+" per stage · "+t.precision;
+  $("notice").textContent="Select a rank to open its first local layer. Select a transfer to inspect measured communication.";
+  const panel=el("div",null,"pipeline");
+  const peak=Math.max(...ranks.map(r=>r.weightBytes+r.kvBytes));
+  const mib=n=>(n/1048576).toFixed(1)+" MiB";
+  for(let i=0;i<t.pp;i++){
+    const group=ranks.filter(r=>r.stage===i);
+    const ids=group[0].layers;
+    panel.append(el("h3","Stage "+i+"  ·  Layers "+ids[0]+"–"+ids.at(-1)));
+    const stage=el("div",null,"stage");
+    for(const r of group){
+      const first=r.nodes.find(n=>n.layer===ids[0]);
+      const b=btn("",()=>switchRank(r.rank,first.name,1));
+      const start=i===0?"Token IDs":"Hidden states";
+      const end=i===t.pp-1?"Logits":"Hidden states";
+      b.append(el("small","Rank "+r.rank+"  /  Lane "+r.lane+"  ·  "+r.nodes.length+" observed nodes"),el("strong",start+" → "+end));
+      const bar=el("div",null,"capacity"),weights=el("i"),cache=el("em");
+      weights.style.width=(100*r.weightBytes/peak)+"%";
+      cache.style.width=(100*r.kvBytes/peak)+"%";
+      bar.append(weights,cache);
+      b.append(bar,el("small",mib(r.weightBytes)+" weights  +  "+mib(r.kvBytes)+" KV cache"));
+      stage.append(b);
+    }
+    panel.append(stage);
+    if(t.tp===1 && i<t.pp-1){
+      const event=group[0].events.find(e=>e.op==="send");
+      const transfer=btn("↓  Rank "+i+" → "+(i+1)+"  ·  "+event.shape.join(" × ")+"  "+event.dtype,()=>choose(selection,4),"boundary");
+      transfer.append(el("small",event.attrs.bytes.toLocaleString("en-US")+" B  ·  "+num(event.us)+" µs send"));
+      panel.append(transfer);
+    } else if(t.tp>1){
+      panel.append(btn("↔  "+group[0].events.length+" collective events per rank  →",()=>choose(selection,4),"boundary"));
+    }
+  }
+  panel.append(el("p","Bars compare resident weights and reserved KV memory at "+t.capacity+" tokens. Transfer times are local to each rank."));
+  root.append(panel);
+  const detail=$("detail");
+  detail.replaceChildren(el("h2","Execution plan"));
+  for(const [label,value] of [["Family",t.family],["Hidden width",t.hidden],["Ranks",ranks.length],["Pipeline stages",t.pp],["Tensor lanes",t.tp],["Peak per rank",mib(peak)]])detailsRow(detail,label,value);
+  detail.append(el("h3","Inspect a rank"));
+  for(const r of ranks)detail.append(btn("Rank "+r.rank+" · "+r.events.length+(r.events.length===1?" transfer":" transfers"),()=>switchRank(r.rank,r.nodes[0].name,0),"jump"));
+}
+if (summary || globalGraph.topology) {
+  const geometry=globalGraph.topology || summary;
+  $("model").textContent += " · "+geometry.precision+" · TP "+geometry.tp+" / PP "+geometry.pp;
   $("compare").hidden=true;
   $("rank").hidden=!ranks.length;
   $("rank").add(new Option("Full model",-1));
   for (const r of ranks) $("rank").add(new Option("Rank "+r.rank+" · stage "+r.stage+" / lane "+r.lane,r.rank));
   $("rank").onchange=()=>switchRank(Number($("rank").value),selection.name,mode>2?0:mode);
-  for (const title of ["Parity","Communication"]) {
+  for (const title of ["Parity","Communication","Subgraphs"]) {
     const index=tabs.length;
     const button=btn(title,()=>choose(selection,index,false));
     tabs.push(button);
     document.querySelector(".tabs").append(button);
-    if (index===4 && !ranks.length) button.hidden=true;
+    if (index===3 && !summary || index>=4 && !globalGraph.topology) button.hidden=true;
   }
 }

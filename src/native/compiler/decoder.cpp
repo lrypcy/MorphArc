@@ -78,9 +78,12 @@ struct Builder {
   }
 };
 } // namespace
-Program lower(const Decoder &d, I rank) {
+I rankCount(const Decoder &d) {
   validate(d);
-  if (rank < 0 || rank >= d.tp * d.pp)
+  return checked(d.tp, d.pp);
+}
+Program lower(const Decoder &d, I rank) {
+  if (rank < 0 || rank >= rankCount(d))
     throw std::invalid_argument("rank out of range");
   I s = rank / d.tp, t = rank % d.tp;
   Program p{rank, s, t, d.bounds[s], d.bounds[s + 1]};

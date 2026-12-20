@@ -10,7 +10,7 @@ from .interpreter import stats, tokens
 from .metal import trace_metal
 from .recorder import SHARDED
 from .graph import load
-from .viewer import write_report
+from .viewer import write_report, add_topology
 
 
 def read_reference(path, ids, vocab):
@@ -163,6 +163,7 @@ class Parity:
                 local = view(r.rows, r.tensors, rows, timing)
                 local.update(rank=r.rank, lane=r.lane, stage=r.stage, events=r.events())
                 data["ranks"].append(local)
+            add_topology(data, model)
         return write_report(data, path)
 
 

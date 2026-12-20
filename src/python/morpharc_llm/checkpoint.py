@@ -6,14 +6,18 @@ import numpy as np
 
 
 class Checkpoint:
-    def __init__(self, path):
+    def __init__(self, path, *, filename=None):
         root = Path(path).resolve()
         index = root / "model.safetensors.index.json"
         mapping = (
-            json.loads(index.read_text())["weight_map"] if index.exists() else None
+            json.loads(index.read_text())["weight_map"]
+            if filename is None and index.exists()
+            else None
         )
         self.entries = {}
-        for file in sorted(set(mapping.values()) if mapping else ["model.safetensors"]):
+        for file in sorted(
+            set(mapping.values()) if mapping else [filename or "model.safetensors"]
+        ):
             p = (root / file).resolve()
             # HF snapshots link to a repository-local or shared content store.
             repo = root.parent.parent

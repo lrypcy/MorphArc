@@ -76,10 +76,60 @@ class Session:
                 raise exc from problem
         if problem is not None:
             raise problem
-        self.activation = spec["config"].get("morpharc_swiglu", "compiled")
+        self._bind(spec["config"], spec["programs"][self.rank], path)
+
+    @classmethod
+    def isolated(cls, root):
+        from .partition import _load_part
+
+        record, model, layout = _load_part(root)
+        if layout.tp != 1:
+            raise ValueError("isolated execution requires a single TP lane")
+        if not mx.metal.is_available():
+            raise RuntimeError("Metal is required")
+        mx.set_default_device(mx.gpu)
+        self = cls.__new__(cls)
+        self.m, self.layout, self.world = model, layout, None
+        self.rank = record["port"][0]
+        self._bind(
+            record["contract"]["config"],
+            record["program"],
+            root / f"rank-{self.rank}.safetensors",
+        )
+        return self
+
+    def run_stage(self, inputs):
+        a = np.asarray(inputs)
+        if self.stage == 0:
+            if (
+                a.ndim != 1
+                or a.dtype.kind not in "iu"
+                or np.any((a < 0) | (a >= self.m.vocab))
+            ):
+                raise ValueError("expected valid token IDs")
+            data = a.tolist()
+        else:
+            if (
+                a.ndim != 2
+                or a.shape[1] != self.m.hidden
+                or a.dtype != np.dtype(self.layout.precision.replace("fp", "float"))
+                or not np.isfinite(a).all()
+            ):
+                raise ValueError("invalid stage boundary tensor")
+            data = mx.array(a)
+        if not 0 < len(a) <= self.layout.capacity:
+            raise ValueError("invalid prefix length")
+        self.reset()
+        y = native_core().forward(self._controller, self, data, False, True)
+        mx.eval(y, self.cache)
+        return np.array(y)
+
+    def _bind(self, config, program, path):
+        l = self.layout
+        self.activation = config.get("morpharc_swiglu", "compiled")
         if self.activation not in ("compiled", "explicit"):
             raise ValueError("unsupported SwiGLU implementation")
-        self.plan = spec["programs"][self.rank]
+        self.plan = program
         self.stage = self.plan["stage"]
         self._mx = mx
         self._ops = self.plan["ops"]

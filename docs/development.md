@@ -2,6 +2,8 @@
 
 The coding agent maintains the design, implementation and test evidence together. Start from the [repository instructions](https://github.com/lrypcy/MorphArc/blob/main/AGENTS.md). Work through these steps for each new architecture or edit.
 
+When changing [partition and link](partition.md), keep the C++ interface checks in sync with lowering and the artifact loaders. Run the standalone compiler tests, synthetic sharded fixtures and the [round-trip harness](testing.md#partition-round-trip). Exercise both unordered linking and failure before publication.
+
 ## Source layout
 
 Keep implementation code, runnable examples and tests under `src/`. Repository-level files configure builds, continuous integration and documentation. Generated artifacts stay under `build/` or the directory selected with `MORPH_BUILD`.
@@ -9,7 +11,7 @@ Keep implementation code, runnable examples and tests under `src/`. Repository-l
 | Directory | Contents |
 | --- | --- |
 | `src/python/` | Matrix API and deployment entry points, compiler, decoder and debugger packages |
-| `src/native/compiler/` | C++20 SSA, transforms, arena planning, MLIR, MARC, decoder lowering and placement |
+| `src/native/compiler/` | C++20 SSA, transforms, arena planning, MLIR, MARC, decoder lowering, partitioning, linking and weight redistribution |
 | `src/native/runtime/` | C++ worker scheduling, CPU kernels, rank control and candidate timing |
 | `src/native/bindings/` | CPython stable ABI adapter and exception conversion |
 | `src/native/` | Runtime kernels, native decoder and Objective-C++ Metal dispatch |

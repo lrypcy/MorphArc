@@ -12,6 +12,17 @@ All implementation and test code lives under [src/](src/). The [directory guide]
 
 Open the [guide](docs/index.md), [interactive graph debugger](docs/debugging.md), [model editing and ONNX export](docs/editing.md), [development workflow](docs/development.md) or [validation results](docs/testing.md). To use search and section navigation, [run the local MkDocs site](docs/development.md#run-the-documentation-site).
 
+## Split and recombine a model
+
+[Partition and link](docs/partition.md) a static FP32 graph or a dense decoder with the same Python API and CLI. For an existing Qwen2.5 deployment, the following commands redistribute TP2 weights into two pipeline stages and capture their communication on Metal.
+
+```bash
+src/tools/morpharc reshard build/qwen25-tp2 --cuts 10 --out build/qwen25-pp2
+src/tools/morpharc visualize build/qwen25-pp2 --ids 785,6722,315,9625,374 --out build/stages.html
+```
+
+Open **Subgraphs** to inspect each stage and **Communication** to follow its transfers. See [measured Qwen results](docs/status.md#pipeline-round-trip).
+
 ## Compare Qwen with PyTorch
 
 Use the [framework parity guide](docs/parity.md) to capture Metal activations, inspect rank graphs, follow collectives and verify cached predictions against a local Transformers checkpoint. Run `src/tools/morpharc parity --help` for options.

@@ -60,6 +60,18 @@ tbody tr:hover,tbody tr.active{background:var(--soft)}td button{font:12px ui-mon
 .events th{text-align:left}.events td:first-child{position:sticky;left:0;background:var(--paper)}.transfer small{display:block;padding:2px 0;font:12px/1.5 -apple-system,sans-serif}.transfer span{display:block;background:var(--accent);height:4px;margin-top:5px}
 #rank[hidden]{display:none}.heat{min-width:840px}
 @media(max-width:640px){.tabs button{white-space:nowrap}.controls{max-width:100%}#rank{max-width:100%}}
+.pipeline{padding:20px;max-width:900px;margin:auto}
+.stage{display:flex;gap:8px;flex-wrap:wrap}
+.stage>button{flex:1 1 220px;text-align:left;padding:14px 16px;min-width:0}
+.stage strong,.stage small,.boundary small{display:block}
+.stage strong{font-size:16px;color:var(--accent);margin:4px 0}
+.stage small,.boundary small{font-size:13px}
+.capacity{display:flex;background:var(--grid);height:7px;margin:12px 0 7px;border-radius:3px;overflow:hidden}
+.capacity i{background:var(--accent)}
+.capacity em{background:#c27a36}
+.boundary{display:block;margin:8px auto;max-width:100%;border:0;color:var(--accent);text-align:center}
+.pipeline h3{margin:0 0 6px}.pipeline p{margin-top:14px}
+@media(max-width:640px){.pipeline{padding:12px}.stage>button{padding:10px}.tabs button{min-height:40px}.controls{min-width:0}#rank{width:100%}}
 </style>
 <header><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 9 14 2l12 7-12 7ZM2 14l12 7 12-7M2 19l12 7 12-7"/></svg><b>MorphArc</b><span>Graph inspector</span><span class="filename" id="model"></span><button id="theme">Dark mode</button></header>
 <nav><div class="tabs" aria-label="Display mode"><button>Overview</button><button>Layer graph</button><button>Node table</button></div>
@@ -142,7 +154,7 @@ function detail(){
   detailsRow(d,"Observed",num(m.actual));
  }
  if(a){
-  d.append(el("h3",globalGraph.parity?"Observed tensor":b?"Interpreter · original → edited":"Interpreter"));
+  d.append(el("h3",(globalGraph.topology||globalGraph.parity)?"Observed tensor":b?"Interpreter · original → edited":"Interpreter"));
   for(const k of ["min","max","mean","nan","inf","us"])if(k in a)detailsRow(d,k==="us"?"Time (µs)":k,num(a[k])+(b?" → "+num(b[k]):""));
  }
  for(const [title,list] of [["Inputs",n.inputs],["Consumers",nodes.filter(o=>o.inputs.includes(n.name)).map(o=>o.name)]]){
@@ -245,7 +257,10 @@ function render(center=false){
  if(globalGraph.parity){
    if(mode===0)$("notice").textContent="Select a cell for tensor details. Gray marks a missing comparison.";
    if(mode===3)parityTable();
+ }
+ if(globalGraph.topology){
    if(mode===4)communication();
+   if(mode===5)subgraphs();
  }
  if(center){
  const item=root.querySelector(".selected");

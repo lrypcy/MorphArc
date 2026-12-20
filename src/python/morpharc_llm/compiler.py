@@ -113,4 +113,11 @@ def read_plan(folder):
     for r, program in enumerate(spec["programs"]):
         if program != json.loads(json.dumps(lower(m, layout, r).export())):
             raise ValueError(f"invalid program for rank {r}")
+    if "links" in spec:
+        from morpharc import native_core
+        from .ir import decoder_config
+
+        d = decoder_config(m, layout)
+        if spec["links"] != native_core().link(d, native_core().partition(d)):
+            raise ValueError("invalid communication plan")
     return spec, m, layout
