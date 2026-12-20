@@ -95,9 +95,18 @@ Execution execute(const Graph &g, vector<Tensor> inputs, I workers) {
   // A single-output DAG can grow one extra live branch per binary join.
   I count = std::min(workers, branches + 1);
   {
-    vector<std::jthread> threads;
+    // Older Apple libc++ releases lack jthread. Join even if a later
+    // thread creation fails, before any captured run state is destroyed.
+    struct Workers {
+      vector<std::thread> threads;
+      ~Workers() {
+        for (auto &thread : threads)
+          thread.join();
+      }
+    } pool;
+    pool.threads.reserve(count - 1);
     for (I i = 1; i < count; ++i)
-      threads.emplace_back(worker);
+      pool.threads.emplace_back(worker);
     worker();
   }
   if (failure)
