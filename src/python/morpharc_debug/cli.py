@@ -11,7 +11,10 @@ def parse():
     cmd = p.add_subparsers(dest="command", required=True)
     from .partition_cli import register
 
+    from morpharc_experiments.cli import register as register_experiments
+
     register(cmd)
+    register_experiments(cmd)
     from morpharc_compiler.assembly import ABIS, PROFILES
 
     asm = cmd.add_parser("asm", help="compile a trusted Arm assembly kernel")

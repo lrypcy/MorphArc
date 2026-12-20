@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "recipe": "mlp.json",
+  "grid": {
+    "matrix.workers": [1, 2],
+    "matrix.passes": [["cse", "fuse", "coalesce"], ["cse", "coalesce"]]
+  },
+  "metric": "median_us"
+}

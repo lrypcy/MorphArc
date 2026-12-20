@@ -2,6 +2,19 @@
 
 See the [compiler guide](init.md) for architecture, [decoder results](llm.md) for the seven-case model suite and [raw model data](results/smollm2.json) for token IDs, error thresholds and timings.
 
+## Qwen2.5 pipeline sweep
+
+A [guarded sweep](experiments.md#guarded-parameter-sweeps) varied the first layer of the second stage on one Apple M1 Pro with two local MLX Ring ranks. All trials used FP16, a capacity of 512, the same five input IDs, one warmup and five timed eight-token generations. The 700 MiB per-rank limit covers estimated resident weights and reserved KV cache. The successful manifests agreed with those estimates. Generation time excludes packing, startup and parity checks.
+
+| Cut | Peak planned MiB per rank | Median TTFT ms | Decode tokens/s |
+| ---: | ---: | ---: | ---: |
+| 10 | 661.36 | 22.22 | 91.70 |
+| 12 | 603.98 | 26.17 | 88.53 |
+| 14 | 661.36 | 30.50 | 82.02 |
+| 20 | 833.52 | Excluded | Excluded |
+
+Cut 10 won this short throughput trial. Repeating the exported configuration yielded 89.01 tokens/s. Cut 12 used less peak rank memory. The small speed gap between these two warrants more trials before drawing a general conclusion. All three candidates and the rerun generated identical IDs. Prefill relative L2 against FP32 was 0.002374. Five intermediate comparisons exceeded 0.02 on each run. The output check passed and strict intermediate gating was disabled. See [raw measurements](results/experiments.json).
+
 ## Pipeline round trip
 
 On one Apple M1 Pro, compare an FP16 single-rank deployment with two linked pipeline stages using MLX Ring. The [reproduction steps](testing.md#partition-round-trip) and [raw samples](results/partition.json) include fixed checkpoint revisions, five input IDs, generated tokens and measured transfers. Each layout ran two fresh sessions in A/B/B/A order. Each session ran one warmup and five timed eight-token generations. TTFT is the median of ten first-token times. Decode throughput divides 70 subsequent tokens by their total duration. Compilation, loading, isolated file handoff, tracing and merging are outside the timings.
@@ -68,4 +81,4 @@ Priorities include persistent Metal buffers, transfer profiling, multi-host test
 
 ## Release checks
 
-The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 65 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.
+The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 76 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.

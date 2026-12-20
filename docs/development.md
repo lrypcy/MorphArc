@@ -4,6 +4,8 @@ The coding agent maintains the design, implementation and test evidence together
 
 When changing [partition and link](partition.md), keep the C++ interface checks in sync with lowering and the artifact loaders. Run the standalone compiler tests, synthetic sharded fixtures and the [round-trip harness](testing.md#partition-round-trip). Exercise both unordered linking and failure before publication.
 
+Keep repeatable experiments in [versioned JSON recipes](experiments.md). Put shared defaults and named variants in `src/examples/experiments/`. Store local overrides and generated evidence under `build/`. Run `exp show` before launching expensive variants and verify the execution plan and parameter origins.
+
 ## Source layout
 
 Keep implementation code, runnable examples and tests under `src/`. Repository-level files configure builds, continuous integration and documentation. Generated artifacts stay under `build/` or the directory selected with `MORPH_BUILD`.

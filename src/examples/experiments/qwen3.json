@@ -1,0 +1,9 @@
+{
+  "extends": "qwen-base.json",
+  "name": "qwen3",
+  "source": "../../../build/qwen3-metal",
+  "variants": {
+    "pipeline": {"layout": {"pp": 2, "cuts": [14]}},
+    "parity": {"parity": {"reference": "../../../build/parity-check/Qwen3-1.7B.npz"}}
+  }
+}

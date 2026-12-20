@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "mlp",
+  "kind": "matrix",
+  "source": "../mlp.json",
+  "target": "vm",
+  "matrix": {"seed": 42, "workers": 1, "passes": ["cse", "fuse", "coalesce"]},
+  "bench": {"warmup": 1, "repeat": 5},
+  "variants": {
+    "unfused": {"matrix": {"passes": ["cse", "coalesce"]}},
+    "parallel": {"matrix": {"workers": 2}}
+  }
+}

@@ -11,6 +11,7 @@ Compile matrix graphs and dense language models on Apple Silicon. Start with a v
 
 | Goal | Guide |
 | --- | --- |
+| Configure, replay and compare local experiments | [Experiment configurations](experiments.md) |
 | Write an assembly operator or inspect native scheduling | [Runtime and assembly](runtime.md) |
 | Trace a graph from source to native loops or bytecode | [Compiler architecture](init.md) |
 | Inspect tensor slices, device budgets or communication | [Decoder and parallelism](llm.md) |

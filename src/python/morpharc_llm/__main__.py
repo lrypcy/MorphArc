@@ -48,6 +48,11 @@ def main():
             p.add_argument("--warmup", type=int, default=0)
             p.add_argument("--repeat", type=int, default=1)
             p.add_argument("--trace", type=Path)
+            p.add_argument(
+                "--samples",
+                action="store_true",
+                help="include per-token timing samples in milliseconds",
+            )
     a = parser.parse_args()
     if a.command == "run" and a.system is not None and a.chat is None:
         parser.error("--system requires --chat")

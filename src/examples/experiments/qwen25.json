@@ -1,0 +1,10 @@
+{
+  "extends": "qwen-base.json",
+  "name": "qwen25",
+  "source": "../../../build/qwen25-tp2",
+  "variants": {
+    "single": {"layout": {"tp": 1, "pp": 1}},
+    "pipeline": {"layout": {"pp": 2, "cuts": [10]}},
+    "parity": {"parity": {"reference": "../../../build/parity-check/Qwen2.5-0.5B.npz"}}
+  }
+}

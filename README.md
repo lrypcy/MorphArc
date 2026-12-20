@@ -12,6 +12,20 @@ All implementation and test code lives under [src/](src/). The [directory guide]
 
 Open the [guide](docs/index.md), [interactive graph debugger](docs/debugging.md), [model editing and ONNX export](docs/editing.md), [development workflow](docs/development.md) or [validation results](docs/testing.md). To use search and section navigation, [run the local MkDocs site](docs/development.md#run-the-documentation-site).
 
+## Configure and compare experiments
+
+After building, run a [versioned experiment](docs/experiments.md) with the CLI or `morpharc.experiments`. The MLP example works without downloaded checkpoints.
+
+```bash
+src/tools/morpharc exp presets
+src/tools/morpharc exp run mlp --all
+src/tools/morpharc exp list
+```
+
+Use `exp compare LEFT RIGHT` to compare run IDs and `exp replay ID` to reproduce the frozen settings. See the [example configurations](src/examples/experiments/).
+
+Use [parameter sweeps](docs/experiments.md#guarded-parameter-sweeps) to compare compiler passes or pipeline layouts. Preview rank memory estimates with `src/tools/morpharc exp sweep qwen25-cuts --dry-run`. Run the built-in CPU example with `src/tools/morpharc exp sweep mlp-sweep`. The runner exports the fastest eligible settings to a new `best.json`.
+
 ## Split and recombine a model
 
 [Partition and link](docs/partition.md) a static FP32 graph or a dense decoder with the same Python API and CLI. For an existing Qwen2.5 deployment, the following commands redistribute TP2 weights into two pipeline stages and capture their communication on Metal.

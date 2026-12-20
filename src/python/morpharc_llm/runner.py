@@ -118,6 +118,11 @@ def run(args):
                     ),
                     rank_count=s.layout.world,
                     precision=s.layout.precision,
+                    **(
+                        {"samples_ms": measures}
+                        if getattr(args, "samples", False)
+                        else {}
+                    ),
                 ),
                 ensure_ascii=False,
             )

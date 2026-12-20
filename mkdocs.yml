@@ -49,6 +49,7 @@ nav:
       - Editing and ONNX: editing.md
   - Development:
       - Agent workflow: development.md
+      - Experiment configurations: experiments.md
       - Qwen deployment: qwen.md
       - Graph debugger: debugging.md
       - Framework parity and ranks: parity.md

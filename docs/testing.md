@@ -21,7 +21,15 @@ The smoke harness checks short answers. The full [Qwen suite](qwen.md) compares 
 
 One Apple M1 Pro ran the three profiles. TP2 used two processes. The English arithmetic prompt produced a full equation, which required a larger generation budget than a bare two-digit answer. The harness checks either exact form. These results do not establish long-context or physical multi-chip behavior.
 
-The Release build passed the standalone C++ compiler and runtime tests and all 65 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+The Release build passed the standalone C++ compiler and runtime tests and all 76 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+
+## Experiment records
+
+Run the [configuration walkthrough](experiments.md) after the Release tests. The offline suite checks inheritance, path ownership, overrides, invalid settings, cycles, duplicate keys, replay after recipe changes, rejection of modified inputs and snapshots, CLI export and a small FP32 CPU decoder run.
+
+On one Apple M1 Pro, the Qwen2.5 base, single-rank, pipeline and parity variants produced identical four-token sequences. The Qwen2.5 TP2 and Qwen3 single-rank parity checks passed against the saved FP32 arrays. Prefill relative L2 was 0.002571 and 0.001414 respectively. There were 17 and 0 intermediate alerts. These short runs validate configuration and reporting. See the [reviewed samples](results/experiments.json) for measured results.
+
+Run the [sweep examples](experiments.md#guarded-parameter-sweeps) after preparing the Qwen2.5 TP2 bundle and the saved reference. Check that the over-budget candidate never launches, verify the ranked measurements and rerun the exported configuration. The offline suite covers invalid grids, duplicate settings, failed references, rejected candidates and both ranking directions. See the [Qwen2.5 pipeline sweep](status.md#qwen25-pipeline-sweep).
 
 ## Partition round trip
 

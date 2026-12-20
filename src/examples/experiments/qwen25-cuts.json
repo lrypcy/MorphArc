@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "recipe": "qwen25.json",
+  "variant": "pipeline",
+  "grid": {"layout.cuts": [[10], [12], [14], [20]]},
+  "metric": "decode_tokens_s",
+  "max_rank_mib": 700
+}

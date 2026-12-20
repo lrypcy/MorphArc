@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "kind": "decoder",
+  "target": "metal",
+  "decoder": {"ids": [785, 6722, 315, 9625, 374], "tokens": 8, "chunk": 128},
+  "bench": {"warmup": 1, "repeat": 5},
+  "graph": true
+}
