@@ -1,4 +1,5 @@
 #include "cost.h"
+#include "optimization.h"
 #include "partition.h"
 #include <algorithm>
 #include <cmath>
@@ -86,9 +87,46 @@ void matrix() {
   reject([&] { verify(src); });
 }
 
+void optimization() {
+  Source src{{{"x", {3, 5}}, {"b", {3, 5}}},
+             {{"a", "relu", "x"},
+              {"c", "relu", "a"},
+              {"s", "silu", "b"},
+              {"y", "mul", "c", "s"}},
+             "y"};
+  auto g = run(verify(src), {"simplify", "fuse_rhs", "schedule"}).back().graph;
+  expect(g.values[g.output].op == SiluMul &&
+             g.values[g.values[g.output].b].op == Relu,
+         "gated rewrite failed");
+  auto p = simulate({{3, 1}, {5, 1}}, {{2, 1}, {2, 1}}, 2, 2, false, true);
+  expect(p.first == vector<double>{10, 15} &&
+             p.completion == vector<double>{17, 21} && p.events.size() == 16,
+         "pipeline dependencies or feedback violated");
+  expect(simulate({{3, 1}, {5, 1}}, {{2, 1}, {2, 1}}, 2, 2, true, false)
+                 .makespan == 32,
+         "shared device overlapped");
+  reject([] { simulate({{1, 0}}, {}, 2, 2, false, false); });
+  reject([] { simulate({{1, -1}}, {}, 1, 1, false, false); });
+  auto fit = fitResidual({{1, 2}, {2, 4}, {3, 6}}, 1);
+  expect(fit.intercept == 4 && fit.center[0] == 2 &&
+             std::abs(fit.weights[0] / fit.scale[0] - 1.5) < 1e-9,
+         "wrong residual fit");
+  reject([] { fitResidual({{1, 2}, {2, 3}, {3, 4}}, 0); });
+}
 void decoder() {
   Decoder d{512, 1024, 4, 512, 256, 64,      1024, 2,
             2,   32,   2, 0,   0,   "qwen2", true, {0, 2, 4}};
+  auto candidates = layouts(d, 4, 128);
+  expect(std::any_of(candidates.begin(), candidates.end(),
+                     [](auto &x) {
+                       return x.tp == 2 && x.pp == 2 && x.cuts == vector<I>{2};
+                     }),
+         "missing hybrid layout");
+  expect(layouts(d, 2, 0.001).empty(), "ignored memory budget");
+  reject([&] { layouts(d, 17, 128); });
+  auto priced = estimate(d, device, {2, 2, 2}, {{"qkv", 3}}, {{"qkv", 3}});
+  expect(priced.decode.latency > estimate(d, device, {2, 2, 2}).decode.latency,
+         "operator fit was ignored");
   for (auto family : {"qwen2", "qwen3"}) {
     d.family = family;
     vector<string> order;
@@ -180,6 +218,7 @@ void decoder() {
 int main() {
   try {
     matrix();
+    optimization();
     decoder();
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

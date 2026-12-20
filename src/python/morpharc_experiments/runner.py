@@ -133,7 +133,7 @@ def _matrix(c, folder):
     )
 
 
-def _generate(bundle, world, c):
+def _generate(bundle, world, c, trace=None):
     d = c["decoder"]
     args = [
         "-m",
@@ -147,6 +147,8 @@ def _generate(bundle, world, c):
         args.extend(["--" + key, str(d[key])])
     for key in ("warmup", "repeat"):
         args.extend(["--" + key, str(c["bench"][key])])
+    if trace is not None:
+        args.extend(["--trace", str(trace)])
     args.append("--samples")
     cmd = [sys.executable, *args]
     if world > 1:
@@ -213,7 +215,14 @@ def _decoder(c, folder):
                 pack(src, bundle, Layout(**c["layout"]), target=c["target"])
         spec, _, layout = read_plan(bundle)
         _store(folder / "deployment.json", spec)
-        metrics = _generate(bundle, layout.world, c)
+        if c.get("trace"):
+            metrics = _generate(bundle, layout.world, c, folder / "trace")
+            metrics["trace_sha256"] = [
+                digest(folder / f"trace.{rank}.json") for rank in range(layout.world)
+            ]
+        else:
+            metrics = _generate(bundle, layout.world, c)
+        metrics["request_ms"] = median(sum(row) for row in metrics["samples_ms"])
         ids = c["decoder"]["ids"]
         if "parity" in c:
             report = parity(bundle, ids, **c["parity"])

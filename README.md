@@ -16,6 +16,12 @@ Open the [guide](docs/index.md), [interactive graph debugger](docs/debugging.md)
 
 After the Release build, run `src/tools/morpharc estimate mlp --recipe --hardware src/examples/hardware/illustrative.json --out build/mlp-cost.html`. Open the local report to inspect operation costs. The [cost model](docs/cost.md) also estimates Qwen prefill, cached decode, rank memory and communication before packing. Use [local measurements](docs/status.md#cost-model-validation) to calibrate a profile and check its prediction errors.
 
+Use [hardware profiling](docs/profiling.md) to replace the example rates with measurements. Run `src/tools/morpharc profile --out build/local-device` on a Metal host, or add `--from-samples docs/results/profile-samples.json` for offline replay. Pass `--hardware build/local-device/hardware.json` to the estimator or a sweep.
+
+## Optimize a graph or deployment
+
+Run `src/tools/morpharc optimize src/examples/experiments/gated.json --hardware src/examples/hardware/illustrative.json --measure 16 --out build/gated-search` for a measured pass search. Compare `predicted.json`, `search.json` and the replayable `best.json`. The [optimization guide](docs/optimization.md) covers instruction calibration, learned latency estimates, TP and PP layout search and multi-request simulation.
+
 ## Configure and compare experiments
 
 After building, run a [versioned experiment](docs/experiments.md) with the CLI or `morpharc.experiments`. The MLP example works without downloaded checkpoints.

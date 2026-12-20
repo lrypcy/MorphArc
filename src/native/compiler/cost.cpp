@@ -123,11 +123,24 @@ bool barrier(const NodeCost &e) {
          e.op == "token_sync";
 }
 PhaseCost scheduleRanks(const Decoder &d, const vector<Program> &programs,
-                        const Hardware &hw, Phase phase) {
+                        const Hardware &hw, Phase phase,
+                        const PriceRules &rules) {
   PhaseCost result;
   auto &ranks = result.ranks;
   for (auto &p : programs)
     ranks.push_back(local(d, p, hw, phase));
+  for (auto &r : ranks)
+    for (auto &e : r.nodes) {
+      if (auto it = rules.find(e.op); it != rules.end()) {
+        const double scale = it->second;
+        if (!std::isfinite(scale) || scale <= 0)
+          throw std::invalid_argument("invalid instruction factor");
+        e.compute *= scale;
+        e.memory *= scale;
+        e.launch *= scale;
+        e.network *= scale;
+      }
+    }
   // Advance each rank to its next collective. A PP receive shares its
   // sender's interval, so a handoff is charged just once.
   vector<size_t> pos(ranks.size());
@@ -176,7 +189,8 @@ PhaseCost scheduleRanks(const Decoder &d, const vector<Program> &programs,
 }
 } // namespace
 
-GenerationCost estimate(const Decoder &d, const Hardware &h, Workload w) {
+GenerationCost estimate(const Decoder &d, const Hardware &h, Workload w,
+                        const PriceRules &prefill, const PriceRules &decode) {
   validate(h);
   const I world = rankCount(d);
   if (w.prefix < 1 || w.tokens < 1 || w.chunk < 1 || w.prefix > d.capacity ||
@@ -190,10 +204,11 @@ GenerationCost estimate(const Decoder &d, const Hardware &h, Workload w) {
   GenerationCost report;
   report.prefill = scheduleRanks(
       d, programs, h,
-      {n, calls, n * (n + 1) / 2, n + w.chunk * (calls - 1) * calls / 2});
+      {n, calls, n * (n + 1) / 2, n + w.chunk * (calls - 1) * calls / 2},
+      prefill);
   if (w.tokens > 1) {
     double mean = n + w.tokens / 2.0;
-    report.decode = scheduleRanks(d, programs, h, {1, 1, mean, mean});
+    report.decode = scheduleRanks(d, programs, h, {1, 1, mean, mean}, decode);
   }
   return report;
 }

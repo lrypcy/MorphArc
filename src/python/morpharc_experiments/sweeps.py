@@ -205,6 +205,48 @@ def sweep(source, *, overrides=(), root=ROOT, dry_run=False, hardware=None, top_
         _predict(report, plans, hardware, top_k)
     if dry_run:
         return report
+    return measure(report, plans, root)
+
+
+def _confirm(report, plans, root, reference):
+    """Require a reproducible improvement over the original recipe."""
+    baseline = report["trials"][0]
+    leader = report["ranking"][0]
+    metric = report["metric"]
+    if leader["value"] >= baseline["value"]:
+        report["decision"] = "reference retained"
+        return baseline
+    check = report["confirmation"] = []
+    for trial in (leader, baseline):
+        i = trial["index"]
+        try:
+            run = _execute(plans[i], root, sweep_id=report["id"])
+            _, record = read_run(run)
+            reason = _admit(reference, record, root, metric)
+            check.append(
+                dict(
+                    index=i,
+                    run=record["id"],
+                    value=record["metrics"].get(metric),
+                    reason=reason,
+                )
+            )
+        except RunFailed as exc:
+            reason = str(exc)
+            check.append(dict(index=i, run=exc.folder.name, reason=reason))
+        if reason:
+            if i == 0:
+                raise ValueError(f"invalid reference replay: {reason}")
+            report["decision"] = "candidate failed confirmation"
+            return baseline
+    if check[0]["value"] < check[1]["value"]:
+        report["decision"] = "confirmed improvement"
+        return leader
+    report["decision"] = "timing reversal, reference retained"
+    return baseline
+
+
+def measure(report, plans, root, *, confirm=False):
     root = Path(root).resolve()
     metric = report["metric"]
     report.update(id=uuid.uuid4().hex, started=_now(), state="running")
@@ -239,7 +281,14 @@ def sweep(source, *, overrides=(), root=ROOT, dry_run=False, hardware=None, top_
                 raise ValueError(f"invalid reference: {trial['reason']}")
         if not report["ranking"]:
             raise ValueError("all configurations exceed the memory budget")
-        best = report["ranking"][0]
+        best = (
+            _confirm(report, plans, root, reference)
+            if confirm
+            else report["ranking"][0]
+        )
+        if confirm:
+            report["selected_index"] = best["index"]
+            report["recommended"] = plans[best["index"]].config
         _store(folder / "best.json", plans[best["index"]].config)
         report.update(state="completed", best=best["run"])
     except BaseException as error:

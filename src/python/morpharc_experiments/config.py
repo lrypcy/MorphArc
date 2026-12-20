@@ -9,7 +9,7 @@ import re
 
 from morpharc import SOURCE_DIR
 from morpharc_compiler.artifacts import _key
-from morpharc_compiler.pipeline import BUILTINS
+from morpharc_compiler.pipeline import BUILTINS, DEFAULT_PASSES
 from morpharc_llm.compiler import read_plan
 from morpharc_llm.ir import Layout, Model
 
@@ -138,7 +138,9 @@ def _validate(c, origins):
     matrix = c.get("kind") == "matrix"
     if not matrix and c.get("kind") != "decoder":
         raise ValueError("kind must be matrix or decoder")
-    _fields(c, common | ({"matrix"} if matrix else {"decoder", "layout", "parity"}))
+    _fields(
+        c, common | ({"matrix"} if matrix else {"decoder", "layout", "parity", "trace"})
+    )
     if type(c.get("version")) != int or c["version"] != 1:
         raise ValueError("expected experiment version 1")
     _name(c.get("name"))
@@ -148,7 +150,7 @@ def _validate(c, origins):
         target="vm" if matrix else "metal", bench=dict(warmup=1, repeat=3), graph=True
     )
     if matrix:
-        defaults.update(matrix=dict(seed=42, workers=1, passes=list(BUILTINS)))
+        defaults.update(matrix=dict(seed=42, workers=1, passes=list(DEFAULT_PASSES)))
     else:
         defaults.update(decoder=dict(tokens=8, chunk=128))
     result = {}
@@ -189,6 +191,10 @@ def _validate(c, origins):
         _int(d[key], "decoder." + key)
     if c["target"] not in ("cpu", "metal"):
         raise ValueError("decoder target must be cpu or metal")
+    if type(c.get("trace", False)) != bool or (
+        c.get("trace") and c["target"] != "metal"
+    ):
+        raise ValueError("trace requires a Metal decoder and a boolean flag")
     packed = (src / "manifest.json").is_file()
     if packed:
         spec, model, prior = read_plan(src)

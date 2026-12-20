@@ -297,6 +297,14 @@ def main():
 
 
 def __getattr__(name):
+    if name == "optimize":
+        from morpharc_compiler.optimization import optimize
+
+        return optimize
+    if name == "train_cost":
+        from morpharc_compiler.predictor import train
+
+        return train
     if name == "hardware":
         from morpharc_compiler import hardware
 
@@ -333,6 +341,9 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) > 1 and sys.argv[1] in {
+        "optimize",
+        "train-cost",
+        "profile",
         "estimate",
         "calibrate",
         "experiment",

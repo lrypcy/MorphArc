@@ -1,5 +1,6 @@
 #pragma once
 #include "decoder.h"
+#include <map>
 
 namespace arc {
 struct Hardware {
@@ -29,5 +30,8 @@ struct GenerationCost {
   PhaseCost prefill, decode;
 };
 PhaseCost estimate(const Source &, const Hardware &, I workers = 1);
-GenerationCost estimate(const Decoder &, const Hardware &, Workload);
+using PriceRules = std::map<string, double>;
+GenerationCost estimate(const Decoder &, const Hardware &, Workload,
+                        const PriceRules &prefill = {},
+                        const PriceRules &decode = {});
 } // namespace arc

@@ -21,7 +21,44 @@ The smoke harness checks short answers. The full [Qwen suite](qwen.md) compares 
 
 One Apple M1 Pro ran the three profiles. TP2 used two processes. The English arithmetic prompt produced a full equation, which required a larger generation budget than a bare two-digit answer. The harness checks either exact form. These results do not establish long-context or physical multi-chip behavior.
 
-The Release build passed the standalone C++ compiler and runtime tests and all 83 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+The Release build passed the standalone C++ compiler and runtime tests and all 97 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+
+## Optimization checks
+
+Run the standalone native and Python suites above. Native tests cover both operand priorities, PP feedback, shared resources, hybrid layouts, infeasible budgets and regularized fitting. Python checks compare a learned model with NumPy, reject altered traces, simulate multiple sequences and verify the baseline decision on a timing reversal. The Metal test executes and compares synthetic sharded Qwen deployments.
+
+Use the [profiling instructions](profiling.md) to obtain a hardware file. The [Qwen study](optimization.md#fit-a-predictor) requires the Qwen2.5 TP2 and Qwen3 single-rank bundles, both FP32 references under `build/parity-check` and space for temporary Qwen2.5 layouts. Run one search at a time. Use new output paths.
+
+```bash
+export PYTHONPATH="$PWD/src/python"
+HW=build/local-device/hardware.json
+python3 src/examples/validate_optimization.py build/study --hardware "$HW" --out build/fitted
+src/tools/morpharc estimate qwen25 --recipe --variant pipeline --hardware "$HW" \
+  --predictor build/fitted/operators.json --requests 4 --json build/requests.json --out build/requests.html
+src/tools/morpharc optimize qwen25 --variant pipeline --hardware "$HW" \
+  --set graph=false --set parity.reference=build/parity-check/Qwen2.5-0.5B.npz \
+  --predictor build/fitted/operators.json --max-rank-mib 700 --measure 1 --out build/pp-search
+src/tools/morpharc optimize qwen25 --variant parity --hardware "$HW" \
+  --set graph=false --predictor build/fitted/operators.json --max-rank-mib 700 \
+  --measure 1 --out build/tp-search
+```
+
+Use `--reuse` with a complete study to refit without executing models. Compare rates and latency against independent holdouts. The four-token prefixes are absent from training. Expect the operator table to report a miss there. In the HTML view, verify that selecting one request reduces four PP2 sequences from 128 to 32 intervals, and inspect rank 1 in the decode tab. Never assume a faster predicted layout will preserve generated IDs. See the [measurements](status.md#optimization-results).
+
+## Hardware profile checks
+
+The native runtime tests use synthetic nanosecond samples with known rates and reject inconsistent counts, nonpositive samples, non-increasing times and negative intercepts. Offline integration tests exercise the Python and CLI interfaces, invalid protocol records and output preservation. With `TEST_METAL=1`, a device test captures a complete profile and replays it without launching more workers. Require identical profile values and byte-identical summaries.
+
+Follow [hardware profiling](profiling.md) to generate `build/local-device` on an idle Metal host. Run the following with the same Qwen bundles used below.
+
+```bash
+src/tools/morpharc profile --from-samples build/local-device/samples.json --out build/local-replay
+diff -r build/local-device build/local-replay
+PYTHONPATH=src/python python3 -u src/examples/validate_cost.py build/profile-study \
+  --hardware build/local-device/hardware.json
+```
+
+Compare both hardware profiles against the same second-round timings. Use the uncalibrated predictions in [the illustrative study](results/cost.json) for the original baseline. Match models, layouts and token counts first. The [published results](status.md#hardware-profile-validation) include the limitations of the local link approximation.
 
 ## Cost model checks
 

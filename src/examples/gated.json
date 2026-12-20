@@ -1,0 +1,10 @@
+{
+  "inputs": {"x": [128, 512], "gate": [128, 512]},
+  "nodes": [
+    ["a", "relu", "x"],
+    ["b", "relu", "a"],
+    ["s", "silu", "gate"],
+    ["out", "mul", "b", "s"]
+  ],
+  "output": "out"
+}

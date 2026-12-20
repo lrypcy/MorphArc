@@ -1,0 +1,7 @@
+{
+  "extends": "mlp.json",
+  "name": "gated",
+  "source": "../gated.json",
+  "graph": false,
+  "bench": {"warmup": 3, "repeat": 31}
+}

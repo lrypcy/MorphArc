@@ -50,6 +50,8 @@ nav:
       - Editing and ONNX: editing.md
   - Development:
       - Agent workflow: development.md
+      - Optimization and deployment: optimization.md
+      - Hardware profiling: profiling.md
       - Experiment configurations: experiments.md
       - Qwen deployment: qwen.md
       - Graph debugger: debugging.md

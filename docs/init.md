@@ -37,6 +37,8 @@ Repeated symbols require equal dimensions. The engine serializes cache misses an
 3. `Pipeline.run` eliminates repeated expressions, fuses single-use producers and coalesces adjacent free arena slots. It verifies each stage and preserves the input order, output name and shape. Register custom transformations with `Pipeline.register(name, transform)`. The transform receives an isolated Graph and returns a Graph. A signature check alone cannot establish numerical equivalence.
 4. The CLI checks the final output against the original expanded graph. Pass snapshots record graph size, arena bytes and elapsed microseconds. For built-ins, `time_us` covers the native transform and replanning. It excludes snapshot copies and binding conversion. Custom pass timing includes isolation and verification. The planner allocates a result before retiring its operands and chooses the smallest fitting free interval. Each native call owns its arena, capped at 1 GiB.
 
+The [optimization guide](optimization.md) describes the optional simplification, right-hand fusion and memory scheduling passes. Explicit pass lists and experiment recipes can select them without changing the default pipeline.
+
 ## Targets
 
 | CLI target | Lowering | Execution |

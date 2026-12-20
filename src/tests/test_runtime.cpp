@@ -1,3 +1,4 @@
+#include "profile.h"
 #include "runtime.h"
 #include <algorithm>
 #include <iostream>
@@ -106,6 +107,35 @@ void transport() {
   reject([&] { checkStartup(packets, 2); });
   reject([&] { checkStartup({}, 2); });
 }
+void profile() {
+  auto probe = [](I n, I ns) {
+    return Probe{n, {ns + 10, ns - 10, ns - 1, ns + 1}};
+  };
+  ProfileSamples p{probe(1000000, 1000),  probe(1000000, 500),
+                   probe(1000000, 10000), probe(10, 25000),
+                   probe(110, 225000),    probe(4, 40008),
+                   probe(10004, 60008)};
+  auto h = fitProfile(p);
+  expect(h.shared && h.fp32Gflops == 1000 && h.fp16Gflops == 2000 &&
+             h.bandwidthGBs == 100 && h.launchUs == 2 && h.linkGBs == 1 &&
+             h.linkUs == 20,
+         "invalid hardware fit");
+  auto invalid = p;
+  invalid.longChain.units = p.shortChain.units;
+  reject([&] { fitProfile(invalid); });
+  invalid = p;
+  invalid.largeMessage.samplesNs = p.smallMessage.samplesNs;
+  reject([&] { fitProfile(invalid); });
+  invalid = p;
+  invalid.smallMessage.units = 10000;
+  reject([&] { fitProfile(invalid); });
+  invalid = p;
+  invalid.fp16Flops.samplesNs.pop_back();
+  reject([&] { fitProfile(invalid); });
+  invalid = p;
+  invalid.trafficBytes.samplesNs.front() = 0;
+  reject([&] { fitProfile(invalid); });
+}
 void tuner() {
   int trials = 0, invoked = 0, validated = 0;
   auto result = tune(
@@ -126,6 +156,7 @@ int main() {
   try {
     scheduler();
     transport();
+    profile();
     tuner();
   } catch (const std::exception &e) {
     std::cerr << e.what() << '\n';

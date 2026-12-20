@@ -105,3 +105,21 @@ def load(path):
         return Hardware(**parse(Path(path).read_bytes()))
     except TypeError as exc:
         raise ValueError(f"invalid hardware profile: {exc}") from exc
+
+
+def profile(output, *, warmup=3, repeat=11, capacity_mib=None):
+    """Measure one Metal device and two local Ring ranks into a fresh directory."""
+    from .profiling import measure, publish
+
+    if Path(output).exists():
+        raise FileExistsError(output)
+    if capacity_mib is not None and (type(capacity_mib) != int or capacity_mib < 1):
+        raise ValueError("expected a positive capacity in MiB")
+    return publish(measure(warmup, repeat, capacity_mib), output, capacity_mib)
+
+
+def refit(samples, output, *, capacity_mib=None):
+    """Replay a saved measurement without a GPU or MLX."""
+    from .profiling import _read, publish
+
+    return publish(_read(samples), output, capacity_mib)

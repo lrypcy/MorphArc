@@ -147,7 +147,75 @@ void Graph::plan() {
 }
 
 void Graph::transform(const string &pass) {
-  if (pass == "cse") {
+  if (pass == "schedule") {
+    // Postorder both operand priorities. Keep the original on equal cost.
+    const Graph original = *this;
+    for (bool reverse : {false, true}) {
+      Graph candidate;
+      candidate.coalesce = original.coalesce;
+      vector<I> ids(original.values.size(), -1);
+      for (I i = 0; i < I(ids.size()); ++i)
+        if (original.values[i].op == Input) {
+          ids[i] = candidate.values.size();
+          candidate.values.push_back(original.values[i]);
+        }
+      vector<I> stack{original.output};
+      while (!stack.empty()) {
+        I i = stack.back();
+        if (ids[i] >= 0) {
+          stack.pop_back();
+          continue;
+        }
+        auto v = original.values[i];
+        I first = v.a, second = v.b;
+        if (reverse)
+          std::swap(first, second);
+        if (first >= 0 && ids[first] < 0) {
+          stack.push_back(first);
+          continue;
+        }
+        if (second >= 0 && ids[second] < 0) {
+          stack.push_back(second);
+          continue;
+        }
+        v.a = ids[v.a];
+        if (v.b >= 0)
+          v.b = ids[v.b];
+        ids[i] = candidate.values.size();
+        candidate.values.push_back(v);
+        stack.pop_back();
+      }
+      candidate.output = ids[original.output];
+      try {
+        candidate.plan();
+      } catch (const std::invalid_argument &) {
+        continue;
+      }
+      if (candidate.total < total)
+        *this = std::move(candidate);
+    }
+  } else if (pass == "simplify") {
+    vector<I> alias(values.size());
+    std::iota(alias.begin(), alias.end(), 0);
+    for (I i = 0; i < I(values.size()); ++i) {
+      auto &v = values[i];
+      if (v.op == Input || v.offset < 0)
+        continue;
+      v.a = alias[v.a];
+      if (v.b >= 0)
+        v.b = alias[v.b];
+      const auto &p = values[v.a];
+      if (v.op == Relu && (p.op == Relu || p.op == AddRelu)) {
+        if (i != output)
+          alias[i] = v.a;
+        else {
+          v.op = p.op;
+          v.a = p.a;
+          v.b = p.b;
+        }
+      }
+    }
+  } else if (pass == "cse") {
     std::map<std::array<I, 3>, I> seen;
     vector<I> alias(values.size());
     std::iota(alias.begin(), alias.end(), 0);
@@ -162,7 +230,7 @@ void Graph::transform(const string &pass) {
       if (!added && i != output)
         alias[i] = it->second;
     }
-  } else if (pass == "fuse") {
+  } else if (pass == "fuse" || pass == "fuse_rhs") {
     vector<I> uses(values.size());
     for (auto &v : values)
       if (v.offset >= 0)
@@ -170,6 +238,15 @@ void Graph::transform(const string &pass) {
           if (k >= 0)
             ++uses[k];
     for (auto &v : values) {
+      if (pass == "fuse_rhs") {
+        if (v.offset >= 0 && v.op == Mul && uses[v.b] == 1 &&
+            values[v.b].op == Silu) {
+          v.op = SiluMul;
+          std::swap(v.a, v.b);
+          v.a = values[v.a].a;
+        }
+        continue;
+      }
       if (v.op == Input || v.offset < 0 || uses[v.a] != 1)
         continue;
       const Value &p = values[v.a];

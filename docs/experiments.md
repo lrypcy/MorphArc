@@ -98,6 +98,8 @@ Each attempt gets a unique directory under `build/experiments/` by default. The 
 
 Compare settings and input fingerprints before interpreting speed changes. A positive percentage means an increase in the metric. `outputs_match` compares generated IDs or matrix output file digests. The parity report checks numerical accuracy separately. Replay verifies the effective settings and input fingerprints against the previous run. Existing deployment manifests bind the rank checksums that workers verify at startup. Replay uses the current checkout and toolchain. Inspect the host diff to spot version changes. Local run records include paths and input IDs. Keep them private and publish only reviewed, portable measurements.
 
+Use `--set trace=true` on Metal decoder runs to capture separate per-rank instruction traces for [operator calibration](optimization.md#fit-a-predictor). Each trace has a digest in the run record. `request_ms` is the median sum of token times per generation, including prefill.
+
 ## Guarded parameter sweeps
 
 Estimate a preset with `src/tools/morpharc estimate mlp --recipe --hardware src/examples/hardware/illustrative.json`. For a sweep, add `--hardware PROFILE` to estimate all candidates and enforce capacity. Use `--top-k K` to limit execution while keeping the first eligible reference and ties. Partial calibration keeps all eligible trials. See the [cost model](cost.md) for units and assumptions.

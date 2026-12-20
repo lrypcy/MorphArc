@@ -2,6 +2,61 @@
 
 See the [compiler guide](init.md) for architecture, [decoder results](llm.md) for the seven-case model suite and [raw model data](results/smollm2.json) for token IDs, error thresholds and timings.
 
+## Optimization results
+
+One Apple M1 Pro ran C++ VM tests and local FP16 MLX 0.31.0 ranks. These [measurements](results/optimization.json) use [the profiling study](#hardware-profile-validation) for initial estimates. The matrix search benchmarks the CPU VM directly. Its GPU-derived initial estimate is only a search heuristic.
+
+The 128 × 512 gated graph used three warmups and 31 timed executions per candidate. The new passes reduced the four live instructions to ReLU and fused SiLU-multiply. Both graphs used 786432 arena bytes. Against the one-worker default pipeline, median VM latency fell from 188.417 to 162.125 µs. In reverse order, the candidate measured 172.792 µs and the reference 183.500 µs. Maximum absolute error against NumPy was zero. A separate branch fixture reduced the arena from 75 to 60 FP32 elements by changing evaluation order.
+
+### Prediction accuracy
+
+Six training runs produced nine rank traces. Qwen2.5-0.5B used single rank, PP2 cut 10 and TP2. Qwen3-1.7B used one rank. All four ran with five input tokens and the two base configurations also ran with three. Each run measured five eight-token generations after one warmup. Six independent holdouts covered the four five-token cases and two new four-token prefixes. A temporary disk-space failure interrupted PP2 repacking. Retrying after space became available completed both outstanding layouts. [Raw timings and predictions](results/predictors.json) distinguish each sample.
+
+| Prefix and metric | Analytical MAPE | Operator MAPE | Ridge MAPE |
+| --- | ---: | ---: | ---: |
+| Five tokens, time to first token | 63.72% | 2.54% | 2.84% |
+| Five tokens, decode throughput | 62.78% | 6.55% | 6.93% |
+| Four tokens, time to first token | 63.11% | No match | 8.09% |
+| Four tokens, decode throughput | 83.03% | No match | 2.92% |
+
+MAPE is mean absolute percentage error against the measured holdout. The four-token interpolation has only two examples. It cannot establish generalization to new model families or long contexts. Operator attribution uses synchronized traces for relative prices and uninstrumented runs for normalization. The measured five-token prefill relative L2 against FP32 was at most 0.002572. Qwen2.5 had 5 intermediate alerts on single rank and PP2, and 17 on TP2. Qwen3 had none. Strict node gating was disabled.
+
+### Layout selection
+
+Using the 700 MiB per-rank limit, a search compared Qwen2.5 TP2 with PP2 cut 12. The latter completed in 140.28 ms versus 370.49 ms but diverged on the sixth generated ID (7772 versus 10723). Both passed the prefill tolerance. The generated-token gate rejected PP2 for this reference.
+
+With PP2 cut 10 as reference, both cuts produced identical eight-token sequences. The initial measurements favored cut 12 at 134.05 ms versus 202.24 ms. Reversing the order favored cut 10 at 129.15 ms versus 159.05 ms. The final guarded search retained cut 10 at 126.38 ms versus 146.62 ms. These short runs do not support a stable speedup claim for either cut. The [selection policy](optimization.md#verify-the-winner) requires a successful reverse-order check before replacing a reference.
+
+## Hardware profile validation
+
+One Apple M1 Pro running MLX 0.31.0 used two local Ring processes on the same chip. The [initial capture](results/profile-first.json) used three warmups and eleven samples. Its 64 KiB round-trip error was 20.49%. A [second capture](results/profile-samples.json) used five warmups and 21 samples per probe. Replaying it produced byte-identical artifacts. The measured round trip was 194.17 µs against a prediction of 172.45 µs, an 11.18% error.
+
+| Effective parameter | Second capture |
+| --- | ---: |
+| FP32 GEMM | 3276.38 GFLOP/s |
+| FP16 GEMM | 3601.37 GFLOP/s |
+| Streaming traffic | 141.02 GB/s |
+| Incremental dispatch | 3.25 µs |
+| Local Ring link | 5.67 GB/s |
+| One-way intercept | 74.67 µs |
+| Recommended working set rounded down | 12124 MiB |
+
+The [Qwen study](results/profile-qwen.json) used the second capture and the same five input IDs, eight generated tokens, one warmup and five repetitions as the [illustrative study](#cost-model-validation). The second round ran in reverse order. Generated IDs matched between rounds for each configuration. The table compares predictions to the same fresh second-round measurements.
+
+| Model | Profile TTFT ms | Measured ms | Profile tok/s | Calibrated tok/s | Measured tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen2.5 single | 7.95 | 18.21 | 126.64 | 100.38 | 114.83 |
+| Qwen2.5 PP2 cut 10 | 8.18 | 23.05 | 123.15 | 91.24 | 91.04 |
+| Qwen2.5 TP2 | 16.31 | 61.41 | 61.82 | 35.92 | 36.14 |
+| Qwen3 single | 25.56 | 50.03 | 39.29 | 42.08 | 42.34 |
+
+| Mean absolute percentage error | Illustrative rates | Measured rates | Measured rates plus workload calibration |
+| --- | ---: | ---: | ---: |
+| TTFT | 48.02% | 60.79% | 1.24% |
+| Decode throughput | 37.41% | 30.95% | 3.51% |
+
+The measured profile improved average raw throughput predictions while worsening TTFT. The largest raw throughput error was 71.05% for TP2. The single-rank Qwen2.5 throughput error increased from 10.29% to 12.59% after calibration. Short synchronized microbenchmarks do not capture every dispatch and collective in the decoder. Treat the local link estimate as approximate. The calibrated results measure repeatability on four known workloads. See [reproduction instructions](testing.md#hardware-profile-checks).
+
 ## Cost model validation
 
 The [cost model](cost.md) used the illustrative shared-device rates and a separate fitted ratio per workload and phase. One Apple M1 Pro running MLX 0.31.0 executed all FP16 workloads. Two ranks ran as local processes on the same chip. Each run used five input IDs, eight generated IDs, one warmup and five timed requests. TTFT is the median time to the first token. Throughput divides the 35 cached tokens by total cached time. The calibration round ran in table order and the second round in reverse. Every pair produced identical token IDs.
@@ -96,4 +151,4 @@ Priorities include persistent Metal buffers, transfer profiling, multi-host test
 
 ## Release checks
 
-The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 83 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.
+The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 97 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.

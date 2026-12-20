@@ -23,12 +23,22 @@ class Report:
     arena_bytes: int = 0
     details: dict = field(default_factory=dict)
 
+    prediction: dict = field(default_factory=dict)
+    analytical: dict = field(default_factory=dict)
+
+    def simulate(self, requests=1, *, trace=True):
+        from .optimization import simulate
+
+        return simulate(self, requests, trace=trace)
+
     @property
     def key(self):
         return _key([1, self.hardware.native(), self.scope])
 
     @property
     def calibration(self):
+        if self.prediction:
+            return self.prediction
         entry = self.hardware.calibration.get(self.key, {})
         if entry and entry["scope"] != self.scope:
             raise ValueError("calibration scope mismatch")
@@ -63,7 +73,7 @@ class Report:
                 latency_us=latency["matrix"],
                 arena_bytes=self.arena_bytes,
                 fits_budget=self.arena_bytes <= self.hardware.capacity_mib * 2**20,
-                calibrated=bool(scales),
+                calibrated=bool(self.calibration),
             )
         reserved = [
             r["weight_bytes"] + r["kv_bytes"] for r in self.phases["prefill"]["ranks"]
@@ -79,7 +89,7 @@ class Report:
             max_rank_bytes=max(reserved),
             device_resident_bytes=peak,
             fits_budget=peak <= self.hardware.capacity_mib * 2**20,
-            calibrated=bool(scales),
+            calibrated=bool(self.calibration),
         )
 
     def bottlenecks(self, limit=10, phase=None):
@@ -113,16 +123,19 @@ class Report:
             summary=self.summary(),
             calibration=self.calibration,
             rank_costs=self.rank_costs(),
-            analytical=self.phases,
+            analytical=self.analytical or self.phases,
+            adjusted=self.phases if self.analytical else None,
         )
 
-    def visualize(self, path):
+    def visualize(self, path, *, requests=None):
         from morpharc_debug.cost import visualize
 
-        return visualize(self, path)
+        return visualize(
+            self, path, self.simulate(requests) if requests is not None else None
+        )
 
 
-def _decoder(m, layout, hw, sequence_length, tokens, chunk, target):
+def _decoder(m, layout, hw, sequence_length, tokens, chunk, target, predictor=None):
     config = decoder_config(m, layout)
     phases = native_core().estimate(
         hw.native(), True, config, sequence_length, tokens, chunk
@@ -155,6 +168,10 @@ def _decoder(m, layout, hw, sequence_length, tokens, chunk, target):
             capacity=layout.capacity, boundaries=list(layout.bounds(m)), tied=m.tied
         ),
     )
+    if predictor is not None:
+        from .predictor import apply
+
+        apply(report, config, predictor)
     report.summary()
     return report
 
@@ -176,7 +193,8 @@ def estimate(
     decode_tokens=1,
     chunk=None,
     workers=1,
-    target=None
+    target=None,
+    predictor=None,
 ):
     """Estimate one sequence. decode_tokens counts generated IDs including the first."""
     from morpharc_debug import load as load_model
@@ -199,7 +217,7 @@ def estimate(
             None,
         ):
             raise ValueError("use recipe overrides for workload or target changes")
-        report = for_recipe(model, hw)
+        report = for_recipe(model, hw, predictor)
         report.details.update(
             recipe=model.config["name"],
             variant=model.variant,
@@ -213,6 +231,8 @@ def estimate(
     if isinstance(model, Graph) or not model.decoder:
         if sequence_length != 1 or decode_tokens != 1 or chunk is not None:
             raise ValueError("sequence options require a decoder")
+        if predictor is not None:
+            raise ValueError("predictors require a decoder")
         backend = target or "vm"
         if backend not in ("vm", "loops", "cpu", "metal") or (
             workers != 1 and backend != "vm"
@@ -233,14 +253,17 @@ def estimate(
         decode_tokens,
         sequence_length if chunk is None else chunk,
         "metal" if model.metal else "cpu",
+        predictor,
     )
 
 
-def for_recipe(plan, hardware):
+def for_recipe(plan, hardware, predictor=None):
     """Estimate an unbuilt candidate with the same lowering used for execution."""
     c = plan.config
     hw = _profile(hardware)
     if c["kind"] == "matrix":
+        if predictor is not None:
+            raise ValueError("predictors require a decoder")
         from morpharc_debug import load as load_model
         from .pipeline import Pipeline
 
@@ -260,10 +283,11 @@ def for_recipe(plan, hardware):
         d["tokens"],
         d["chunk"],
         c["target"],
+        predictor,
     )
 
 
-def from_run(path, hardware):
+def from_run(path, hardware, predictor=None):
     """Reconstruct the workload from a finished experiment without its weights."""
     from morpharc_experiments.runner import read_run
 
@@ -273,6 +297,8 @@ def from_run(path, hardware):
     hw = _profile(hardware)
     c = r["config"]
     if c["kind"] == "matrix":
+        if predictor is not None:
+            raise ValueError("predictors require a decoder")
         g = Graph(json.loads((folder / "optimized.json").read_text()))
         return _matrix(g, hw, c["matrix"]["workers"], c["target"])
     spec = json.loads((folder / "deployment.json").read_text())
@@ -289,6 +315,7 @@ def from_run(path, hardware):
         d["tokens"],
         d["chunk"],
         c["target"],
+        predictor,
     )
 
 

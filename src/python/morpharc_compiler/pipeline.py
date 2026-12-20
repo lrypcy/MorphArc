@@ -41,7 +41,8 @@ def rewrite(g, rule):
     return Graph(result)
 
 
-BUILTINS = ("cse", "fuse", "coalesce")
+DEFAULT_PASSES = ("cse", "fuse", "coalesce")
+BUILTINS = DEFAULT_PASSES + ("simplify", "fuse_rhs", "schedule")
 
 
 class Pipeline:
@@ -86,7 +87,7 @@ class Pipeline:
             before, total = len(nodes), size
         return out
 
-    def run(self, g, passes=BUILTINS):
+    def run(self, g, passes=DEFAULT_PASSES):
         self.history = []
         pending = []
         for name in passes:

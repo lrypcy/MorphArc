@@ -98,6 +98,10 @@ template <class F> Obj protect(F fn) {
 
 Source source(Obj);
 Decoder config(Obj);
+Obj fitHardware(Obj, Obj);
+Obj simulatePipeline(Obj, Obj);
+Obj generateLayouts(Obj, Obj);
+Obj fitRegression(Obj, Obj);
 Obj estimateCost(Obj, Obj);
 Obj runVM(Obj, Obj);
 Obj autotune(Obj, Obj);

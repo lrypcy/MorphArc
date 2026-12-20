@@ -11,6 +11,8 @@ Compile matrix graphs and dense language models on Apple Silicon. Start with a v
 
 | Goal | Guide |
 | --- | --- |
+| Search compiler passes and parallel layouts or simulate requests | [Optimization and deployment](optimization.md) |
+| Measure Metal and local Ring rates or refit captured samples | [Hardware profiling](profiling.md) |
 | Estimate latency, rank memory and communication | [Cost model](cost.md) |
 | Configure, replay and compare local experiments | [Experiment configurations](experiments.md) |
 | Write an assembly operator or inspect native scheduling | [Runtime and assembly](runtime.md) |

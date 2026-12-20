@@ -1,5 +1,6 @@
 #include "cost.h"
 #include "common.h"
+#include "profile.h"
 namespace binding {
 namespace {
 Ref real(double v) { return own(PyFloat_FromDouble(v)); }
@@ -35,6 +36,21 @@ Ref phase(const PhaseCost &phase) {
   return result;
 }
 } // namespace
+Obj fitHardware(Obj, Obj rows) {
+  return protect([&] {
+    check(count(rows) == 7, "expected seven hardware probes");
+    auto probe = [&](I index) {
+      auto row = at(rows, index);
+      check(count(row) == 2 && count(at(row, 1)) <= 101,
+            "invalid probe record");
+      return Probe{number(at(row, 0)), numbers(at(row, 1))};
+    };
+    auto h = fitProfile(
+        {probe(0), probe(1), probe(2), probe(3), probe(4), probe(5), probe(6)});
+    return own(Py_BuildValue("(dddddd)", h.fp32Gflops, h.fp16Gflops,
+                             h.bandwidthGBs, h.launchUs, h.linkGBs, h.linkUs));
+  });
+}
 Obj estimateCost(Obj, Obj args) {
   return protect([&] {
     auto profile = at(args, 0);
@@ -55,7 +71,24 @@ Obj estimateCost(Obj, Obj args) {
     if (at(args, 1) == Py_True) {
       auto d = config(at(args, 2));
       Workload w{number(at(args, 3)), number(at(args, 4)), number(at(args, 5))};
-      auto cost = native([&] { return estimate(d, h, w); });
+      auto rules = [&](I index) {
+        PriceRules out;
+        if (count(args) == 6)
+          return out;
+        auto obj = at(args, index);
+        check(PyDict_Check(obj), "expected a price table");
+        Py_ssize_t pos = 0;
+        Obj k, v;
+        while (PyDict_Next(obj, &pos, &k, &v)) {
+          auto factor = PyFloat_AsDouble(v);
+          if (PyErr_Occurred())
+            throw PythonError{};
+          out[str(k)] = factor;
+        }
+        return out;
+      };
+      auto prefill = rules(6), decode = rules(7);
+      auto cost = native([&] { return estimate(d, h, w, prefill, decode); });
       put(result, "prefill", phase(cost.prefill));
       if (w.tokens > 1)
         put(result, "decode", phase(cost.decode));

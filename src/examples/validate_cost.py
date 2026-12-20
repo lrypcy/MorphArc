@@ -24,9 +24,11 @@ def measure(case, folder):
     )
 
 
-def main(output):
+def main(output, hardware):
     output.mkdir(parents=True, exist_ok=False)
-    hw = arc.hardware.load(Path(__file__).with_name("hardware") / "illustrative.json")
+    hw = arc.hardware.load(hardware)
+    if hw.calibration:
+        raise ValueError("expected an uncalibrated hardware profile")
     train = {case: measure(case, output) for case in CASES}
     fitted = arc.calibrate(hw, train.values())
     fitted.save(output / "calibrated.json")
@@ -79,4 +81,10 @@ def main(output):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    main(parser.parse_args().output)
+    parser.add_argument(
+        "--hardware",
+        type=Path,
+        default=Path(__file__).with_name("hardware") / "illustrative.json",
+    )
+    args = parser.parse_args()
+    main(args.output, args.hardware)

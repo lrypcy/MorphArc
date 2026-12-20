@@ -8,6 +8,10 @@ Keep repeatable experiments in [versioned JSON recipes](experiments.md). Put sha
 
 Maintain the [cost model](cost.md) alongside native lowering. Add a pricing rule and byte-count test for each new decoder instruction. Check collective timing on every participant, separate logical traffic from reservations and keep predicted values out of measured rankings. Revalidate the profile on fresh runs after changing the execution path.
 
+Keep [hardware probe](profiling.md) definitions and MLX execution in the Python target driver. Fit rates in the standalone C++ runtime. Change the protocol version when changing probe semantics. Test offline replay without importing MLX and compare the fitted rates with the independent message check.
+
+For [optimizer changes](optimization.md), test dependency order and public signatures in C++, exercise the same passes through Python and benchmark against the original recipe. Keep the reverse-order verification gate. Record rejected candidates even when a faster configuration fails numerical validation.
+
 ## Source layout
 
 Keep implementation code, runnable examples and tests under `src/`. Repository-level files configure builds, continuous integration and documentation. Generated artifacts stay under `build/` or the directory selected with `MORPH_BUILD`.

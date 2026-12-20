@@ -188,6 +188,10 @@ Obj assembly(Obj, Obj args) {
   });
 }
 PyMethodDef methods[] = {
+    {"fit_profile", fitHardware, METH_O, "Fit hardware rates from timing samples."},
+    {"simulate_pipeline", simulatePipeline, METH_VARARGS, "Schedule autoregressive requests."},
+    {"layouts", generateLayouts, METH_VARARGS, "Generate legal TP and PP candidates."},
+    {"fit_residual", fitRegression, METH_VARARGS, "Fit a regularized latency correction."},
     {"estimate", estimateCost, METH_VARARGS, "Estimate graph or decoder latency."},
     {"split_matrix",splitMatrix,METH_VARARGS,"Find live SSA boundaries."},
     {"join_matrix",joinMatrix,METH_VARARGS,"Verify and join SSA segments."},

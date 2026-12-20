@@ -28,10 +28,20 @@ td:first-child,th:first-child{text-align:left}tbody tr:hover{background:#f2faf9}
 .bar{display:flex;height:100%;min-width:1px}
 #ranks{max-height:25vh}#notice{margin:10px 0 22px;font-size:13px}#note{font-size:13px;margin-top:12px}
 @media(max-width:640px){main{padding:18px 14px}h1{font-size:23px}.controls h2{width:100%}dl{gap:14px}dd{font-size:19px}th,td{padding:8px}.legend{gap:10px}}
+#timeline{padding-bottom:18px;border-bottom:1px solid var(--line)}
+#timeline p{font-size:13px;margin:8px 0}
+#lanes{max-height:245px;overflow:auto}
+.lane{display:grid;grid-template-columns:88px 1fr;align-items:center;font-size:12px;padding:4px 0}
+.lane div{height:20px;position:relative;background:#e4ecef;border-radius:3px}
+.lane span{position:absolute;height:100%;min-width:1px;border-radius:2px;cursor:crosshair}
+.lane span:hover{outline:2px solid var(--ink);z-index:1}
 </style>
 <header><b>MorphArc</b><span>Cost analysis</span></header>
 <main>
 <h1 id="title"></h1><p id="profile"></p><dl id="summary"></dl>
+<section id="timeline" hidden>
+<div class="controls"><h2>Pipeline simulation</h2><select id="request" aria-label="Request"></select></div>
+<p id="simInfo"></p><div id="lanes"></div><p id="selected" aria-live="polite"></p></section>
 <div class="controls"><h2>Rank estimates</h2><div id="phases"></div></div>
 <div id="ranks" class="table"></div>
 <p id="notice"></p>
@@ -69,6 +79,37 @@ if(c.family){
 stat("Capacity check",s.fits_budget?"Within budget":"Over budget");
 const colors={Compute:"var(--compute)",Memory:"var(--memory)",Launch:"var(--launch)",Communication:"var(--link)"};
 for(const [name,color] of Object.entries(colors)){const el=tag($("legend"),"span");tag(el,"i").style.background=color;el.append(name)}
+if(report.simulation){
+ const sim=report.simulation,filter=$("request"),lanes=$("lanes");
+ $("timeline").hidden=false;
+ $("simInfo").textContent=[sim.requests+" requests",fmt(sim.makespan_us/1000)+" ms total",fmt(sim.throughput_tokens_s)+" tok/s",mib(sim.device_bytes)+" MiB",sim.fits_budget?"Within budget":"Over budget"].join(" · ");
+ filter.add(new Option("All requests",""));
+ for(let i=0;i<sim.requests;i++)filter.add(new Option("Request "+(i+1),i));
+ function draw(){
+  lanes.replaceChildren();
+  const bars=sim.prefill_stages_us.map((_,i)=>{
+   const row=tag(lanes,"div");row.className="lane";
+   tag(row,"b",c.tp>1?"TP group":"Stage "+i);
+   return tag(row,"div");
+  });
+  const link=tag(lanes,"div");link.className="lane";tag(link,"b","Link");
+  const strip=tag(link,"div");link.hidden=true;link.style.display="none";
+  let shown=0;
+  for(const [r,step,stage,type,start,end] of sim.events){
+   if(filter.value!==""&&Number(filter.value)!==r)continue;
+   if(++shown>6000)break;
+   if(type==="link"){link.hidden=false;link.style.display="grid"}
+   const bar=tag(type==="link"?strip:bars[stage],"span");
+   bar.style.left=100*start/sim.makespan_us+"%";
+   bar.style.width=100*(end-start)/sim.makespan_us+"%";
+   bar.style.background=type==="link"?colors.Communication:"hsl("+((178+r*53)%360)+" 52% "+(step?43:32)+"%)";
+   bar.title="Request "+(r+1)+" · "+(step?"Decode "+step:"Prefill")+" · "+type+" · "+fmt(start/1000)+"–"+fmt(end/1000)+" ms";
+   bar.onclick=bar.onpointerenter=()=>$("selected").textContent=bar.title;
+  }
+  $("selected").textContent=shown>6000?"Showing the first 6,000 events. Export JSON for all intervals.":"Select an interval to inspect its request and duration. Orange indicates communication.";
+ }
+ filter.onchange=draw;draw();
+}
 function table(id,columns){
  const root=$(id);root.replaceChildren();root.scrollTop=0;
  const t=tag(root,"table"),row=t.createTHead().insertRow();
@@ -78,14 +119,14 @@ function table(id,columns){
 let phase=Object.keys(report.analytical)[0];
 function render(){
  for(const b of $("phases").children)b.setAttribute("aria-pressed",b.dataset.key===phase);
- const info=report.analytical[phase];
+ const info=(report.adjusted||report.analytical)[phase];
  const body=table("ranks",["Rank","Weights · MiB","KV reserved · MiB","KV traffic · MiB","Link · KiB","Network · µs","Busy · µs"]);
  for(const r of report.rank_costs.filter(r=>r.phase===phase)){
   const row=body.insertRow();
   for(const v of [r.rank,mib(r.weight_bytes),mib(r.kv_bytes),mib(r.kv_traffic_bytes),fmt(r.transfer_bytes/1024),fmt(r.network_us),fmt(r.busy_us)])row.insertCell().textContent=v;
  }
  const factor=report.calibration.scales?.[phase];
- $("notice").textContent="Analytical schedule "+fmt(info.latency_us)+" µs"+(factor?" · Total scale ×"+fmt(factor)+" from "+report.calibration.runs.length+(report.calibration.runs.length===1?" calibration run":" calibration runs"):"")+" · Rank and operation values are unscaled.";
+ $("notice").textContent=report.adjusted?"Operator-calibrated schedule "+fmt(info.latency_us)+" µs · Analytical "+fmt(report.analytical[phase].latency_us)+" µs":"Analytical schedule "+fmt(info.latency_us)+" µs"+(factor?" · Total scale ×"+fmt(factor)+" from "+report.calibration.runs.length+(report.calibration.runs.length===1?" calibration run":" calibration runs"):"")+" · Rank and operation values are unscaled.";
  const records=info.ranks.flatMap(r=>r.nodes.map((e,i)=>({...e,index:i,rank:r.rank})));
  const rows=records.filter(e=>($("rank").value===""||e.rank===Number($("rank").value))&&e.name.toLowerCase().includes($("filter").value.toLowerCase()));
  rows.sort((a,b)=>$("sort").value==="cost"?b.estimated_us-a.estimated_us:a.start_us-b.start_us);

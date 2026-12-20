@@ -45,6 +45,8 @@ data = report.export()
 
 ## Hardware and schedule
 
+Run the [hardware profiler](profiling.md) to measure the MLX Metal path and local Ring transfers. Review the held-out round-trip error before using these parameters for layout search.
+
 Use a named version 1 profile. Specify positive decimal GFLOP/s in `fp32_gflops` and `fp16_gflops`, decimal **GB/s** in `bandwidth_gbps` and `link_gbps`, nonnegative microseconds in `launch_us` and `link_latency_us`, a boolean `shared` and a positive integer `capacity_mib` in binary MiB.
 
 The C++20 estimator uses these equations for a local operation or a transfer. Time is in microseconds.
