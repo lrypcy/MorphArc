@@ -146,7 +146,52 @@ def _save(folder, report):
     temporary.replace(folder / "sweep.json")
 
 
-def sweep(source, *, overrides=(), root=ROOT, dry_run=False):
+def _predict(report, plans, hardware, top_k):
+    from dataclasses import asdict
+    from morpharc_compiler.cost import for_recipe
+    from morpharc_compiler.hardware import Hardware, load
+
+    hw = hardware if isinstance(hardware, Hardware) else load(hardware)
+    report["hardware"] = asdict(hw)
+    report["top_k"] = top_k
+    key = {
+        "median_us": "latency_us",
+        "ttft_ms": "ttft_ms",
+        "decode_tokens_s": "decode_tokens_s",
+    }[report["metric"]]
+    ready = []
+    for trial, plan in zip(report["trials"], plans):
+        estimate = for_recipe(plan, hw)
+        summary = estimate.summary()
+        trial["estimate"] = summary
+        if trial["state"] == "excluded":
+            continue
+        if not summary["fits_budget"]:
+            trial.update(state="excluded", reason="hardware capacity exceeded")
+            continue
+        ready.append(trial)
+    if not ready:
+        return
+    if len({r["estimate"]["calibrated"] for r in ready}) > 1:
+        report["prediction_warning"] = (
+            "Partial calibration coverage. Keeping all eligible trials without ordering."
+        )
+        return
+    baseline = ready[0]
+    order = sorted(
+        ready, key=lambda t: t["estimate"][key], reverse=key == "decode_tokens_s"
+    )
+    report["predicted_order"] = [r["index"] for r in order]
+    if top_k and top_k < len(order):
+        cutoff = order[top_k - 1]["estimate"][key]
+        for row in order[top_k:]:
+            if row is not baseline and not math.isclose(
+                row["estimate"][key], cutoff, rel_tol=1e-9
+            ):
+                row.update(state="pruned", reason="outside predicted shortlist")
+
+
+def sweep(source, *, overrides=(), root=ROOT, dry_run=False, hardware=None, top_k=None):
     """Return the sweep report. Dry runs resolve and cost every trial without writes."""
     path = (
         EXAMPLES / f"{source}.json"
@@ -154,6 +199,10 @@ def sweep(source, *, overrides=(), root=ROOT, dry_run=False):
         else Path(source).expanduser().resolve()
     )
     report, plans = _prepare(path, list(overrides))
+    if top_k is not None and (hardware is None or type(top_k) != int or top_k < 1):
+        raise ValueError("top_k requires a hardware profile and a positive integer")
+    if hardware is not None:
+        _predict(report, plans, hardware, top_k)
     if dry_run:
         return report
     root = Path(root).resolve()
@@ -165,7 +214,7 @@ def sweep(source, *, overrides=(), root=ROOT, dry_run=False):
     _save(folder, report)
     try:
         for plan, trial in zip(plans, report["trials"]):
-            if trial["state"] == "excluded":
+            if trial["state"] != "ready":
                 continue
             try:
                 run = _execute(plan, root, sweep_id=report["id"])

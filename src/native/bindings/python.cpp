@@ -188,6 +188,7 @@ Obj assembly(Obj, Obj args) {
   });
 }
 PyMethodDef methods[] = {
+    {"estimate", estimateCost, METH_VARARGS, "Estimate graph or decoder latency."},
     {"split_matrix",splitMatrix,METH_VARARGS,"Find live SSA boundaries."},
     {"join_matrix",joinMatrix,METH_VARARGS,"Verify and join SSA segments."},
     {"partition", partitionPlan, METH_VARARGS,

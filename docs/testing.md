@@ -21,7 +21,23 @@ The smoke harness checks short answers. The full [Qwen suite](qwen.md) compares 
 
 One Apple M1 Pro ran the three profiles. TP2 used two processes. The English arithmetic prompt produced a full equation, which required a larger generation budget than a bare two-digit answer. The harness checks either exact form. These results do not establish long-context or physical multi-chip behavior.
 
-The Release build passed the standalone C++ compiler and runtime tests and all 76 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+The Release build passed the standalone C++ compiler and runtime tests and all 83 Python tests with TEST_METAL=1. Two source layout checks exercise the standalone launcher, embedded Web assets and build directory resolution from outside the repository. Coverage includes graph edit rollback, input signature checks, decoder edit rejection, explicit Metal SwiGLU, Qwen head dimensions, tensor-parallel slicing and checkpoint links.
+
+## Cost model checks
+
+Run the offline and Metal suites above. The native tests check independent arithmetic for broadcast traffic, parallel dependencies, pipeline transfers and hybrid synchronization. Python tests cover KV reservations and traffic, chunked prefill, TP payloads, recipe-only planning, invalid profiles, calibration scope, protected ties and Web report escaping.
+
+For [Qwen](qwen.md) prepare the local Qwen2.5 TP2 and Qwen3 single-rank bundles plus the saved Qwen2.5 FP32 reference from [native runtime comparison](#native-runtime-comparison). Use a new directory for each study. The harness fits profiles on four independent benchmark runs and repeats the workloads in reverse order, checking input identity, configuration and generated IDs. The subsequent sweep also tests two cuts outside the calibration run.
+
+```bash
+export PYTHONPATH="$PWD/src/python"
+python3 -u src/examples/validate_cost.py build/cost-study
+src/tools/morpharc exp sweep qwen25-cuts --set graph=false \
+  --set parity.reference=build/parity-check/Qwen2.5-0.5B.npz \
+  --hardware build/cost-study/calibrated.json --top-k 1 --root build/cost-study/cuts
+```
+
+Inspect `cost.json`, `calibrated.json` and the new sweep record. Confirm that all tied layouts within budget ran and the over-budget trial has no run ID. For the [HTML report](cost.md), switch to mean decode, select rank 1 on Qwen2.5 TP2 and filter by `attention` and `reduce`. Expect 24 attention rows and 49 reductions. Check both sorting modes at desktop and phone widths. Compare against the [recorded errors](status.md#cost-model-validation).
 
 ## Experiment records
 

@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MorphArc · Cost analysis</title>
+<style>
+:root{color-scheme:light;--paper:#fff;--bg:#f4f7f8;--ink:#192f3d;--sub:#506675;--line:#d5dfe4;--accent:#006b71;--compute:#446bb0;--memory:#007972;--link:#b95323;--launch:#8865ab}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{background:#243e50;color:white;padding:13px max(4vw,18px);display:flex;align-items:center;gap:18px}
+header b{font-size:18px;letter-spacing:-.5px}
+main{max-width:1220px;margin:auto;padding:28px 4vw}
+h1,h2,p{margin:0}h1{font-size:27px;letter-spacing:-.7px}h2{font-size:17px}p,small,dt{color:var(--sub)}
+dl,.controls,.legend{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+dl{padding:18px 0;border-block:1px solid var(--line);margin:22px 0}
+dl div{flex:1;min-width:130px}dd{margin:3px 0 0;font-size:22px;font-weight:620}
+.controls{margin:24px 0 12px;gap:10px}.controls h2{margin-right:auto}
+button,input,select{font:inherit;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:7px 12px;max-width:100%}
+button,select{cursor:pointer}button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent)}
+.legend{font-size:12px;gap:14px;margin:12px 0}
+.legend i{display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:2px}
+.table{overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+table{border-spacing:0;width:100%;white-space:nowrap;text-align:right;font-size:13px}
+th,td{padding:9px 13px;border-bottom:1px solid #e4ecef}
+th{position:sticky;top:0;background:#eaf1f3;color:#3c5563;font-weight:600;z-index:1}
+td:first-child,th:first-child{text-align:left}tbody tr:hover{background:#f2faf9}
+.track{height:10px;background:#ecf1f4;width:100%;min-width:130px;border-radius:2px;overflow:hidden}
+.bar{display:flex;height:100%;min-width:1px}
+#ranks{max-height:25vh}#notice{margin:10px 0 22px;font-size:13px}#note{font-size:13px;margin-top:12px}
+@media(max-width:640px){main{padding:18px 14px}h1{font-size:23px}.controls h2{width:100%}dl{gap:14px}dd{font-size:19px}th,td{padding:8px}.legend{gap:10px}}
+</style>
+<header><b>MorphArc</b><span>Cost analysis</span></header>
+<main>
+<h1 id="title"></h1><p id="profile"></p><dl id="summary"></dl>
+<div class="controls"><h2>Rank estimates</h2><div id="phases"></div></div>
+<div id="ranks" class="table"></div>
+<p id="notice"></p>
+<div class="controls"><h2>Operation costs</h2><select aria-label="Rank" id="rank"></select>
+<select aria-label="Order" id="sort"><option value="cost">Highest cost</option><option value="start">Schedule order</option></select>
+<input aria-label="Filter operations" type="search" id="filter" placeholder="Filter operations"></div>
+<div id="legend" class="legend"></div><div id="ops" class="table"></div>
+<p id="note">The colored bar shows the larger of compute and memory time plus launch and communication. Peer endpoints share transfer time. Rank totals can overlap.</p>
+</main>
+<script>
+const report=/*REPORT*/;
+const $=id=>document.getElementById(id);
+function tag(parent,name,value){
+ const el=document.createElement(name);
+ if(value!=null)el.textContent=value;
+ parent.append(el);return el;
+}
+const fmt=x=>x.toLocaleString('en-US',{maximumFractionDigits:3});
+const mib=x=>fmt(x/1048576);
+const s=report.summary,c=report.scope,h=report.hardware;
+const label={matrix:"Matrix",prefill:"Prefill",decode:"Decode per token"};
+const identity=report.details.recipe?report.details.recipe+" / "+report.details.variant+" · ":"";
+$("title").textContent=identity+(c.family?c.family.toUpperCase()+" · TP "+c.tp+" / PP "+c.pp+" · "+c.precision:"Matrix graph · "+c.target);
+$("profile").textContent=[h.name,h.shared?"Shared device":"Separate devices",c.family?c.prefix+" input · "+c.tokens+" generated tokens · Layers "+report.details.boundaries.join(" → ")+" · KV capacity "+report.details.capacity:c.workers+" workers",s.calibrated?"Calibrated totals":"Analytical estimates"].join("   /   ");
+function stat(label,value){const box=tag($("summary"),"div");tag(box,"dt",label);tag(box,"dd",value)}
+if(c.family){
+ stat("First token",fmt(s.ttft_ms)+" ms");
+ if(s.decode_tokens_s)stat("Decode",fmt(s.decode_tokens_s)+" tok/s");
+ stat("Request",fmt(s.total_ms)+" ms");
+ stat("Device resident",mib(s.device_resident_bytes)+" MiB");
+}else{
+ stat("Latency",fmt(s.latency_us)+" µs");
+ stat("Arena",mib(s.arena_bytes)+" MiB");
+}
+stat("Capacity check",s.fits_budget?"Within budget":"Over budget");
+const colors={Compute:"var(--compute)",Memory:"var(--memory)",Launch:"var(--launch)",Communication:"var(--link)"};
+for(const [name,color] of Object.entries(colors)){const el=tag($("legend"),"span");tag(el,"i").style.background=color;el.append(name)}
+function table(id,columns){
+ const root=$(id);root.replaceChildren();root.scrollTop=0;
+ const t=tag(root,"table"),row=t.createTHead().insertRow();
+ for(const col of columns)tag(row,"th",col);
+ return t.createTBody();
+}
+let phase=Object.keys(report.analytical)[0];
+function render(){
+ for(const b of $("phases").children)b.setAttribute("aria-pressed",b.dataset.key===phase);
+ const info=report.analytical[phase];
+ const body=table("ranks",["Rank","Weights · MiB","KV reserved · MiB","KV traffic · MiB","Link · KiB","Network · µs","Busy · µs"]);
+ for(const r of report.rank_costs.filter(r=>r.phase===phase)){
+  const row=body.insertRow();
+  for(const v of [r.rank,mib(r.weight_bytes),mib(r.kv_bytes),mib(r.kv_traffic_bytes),fmt(r.transfer_bytes/1024),fmt(r.network_us),fmt(r.busy_us)])row.insertCell().textContent=v;
+ }
+ const factor=report.calibration.scales?.[phase];
+ $("notice").textContent="Analytical schedule "+fmt(info.latency_us)+" µs"+(factor?" · Total scale ×"+fmt(factor)+" from "+report.calibration.runs.length+(report.calibration.runs.length===1?" calibration run":" calibration runs"):"")+" · Rank and operation values are unscaled.";
+ const records=info.ranks.flatMap(r=>r.nodes.map((e,i)=>({...e,index:i,rank:r.rank})));
+ const rows=records.filter(e=>($("rank").value===""||e.rank===Number($("rank").value))&&e.name.toLowerCase().includes($("filter").value.toLowerCase()));
+ rows.sort((a,b)=>$("sort").value==="cost"?b.estimated_us-a.estimated_us:a.start_us-b.start_us);
+ const peak=rows.reduce((m,e)=>Math.max(m,e.estimated_us),0);
+ const ops=table("ops",["Operation","Rank","Time · µs","Cost breakdown","Start · µs","Compute · µs","Memory · µs","Link · µs","Traffic · KiB"]);
+ for(const e of rows){
+  const tr=ops.insertRow();
+  tr.insertCell().textContent=e.index+" · "+e.name;tr.insertCell().textContent=e.rank;tr.insertCell().textContent=fmt(e.estimated_us);
+  const track=tag(tr.insertCell(),"div");track.className="track";
+  const bar=tag(track,"div");bar.className="bar";bar.style.width=(100*e.estimated_us/(peak||1))+"%";
+  const parts=e.compute_us>e.memory_us?{Compute:e.compute_us}:{Memory:e.memory_us};
+  for(const [k,v] of Object.entries({...parts,Launch:e.launch_us,Communication:e.network_us})){
+   if(v>0){const b=tag(bar,"div");b.style.flex=v;b.style.background=colors[k];b.title=k+" "+fmt(v)+" µs"}
+  }
+  for(const v of [e.start_us,e.compute_us,e.memory_us,e.network_us,e.bytes/1024])tr.insertCell().textContent=fmt(v);
+ }
+ if(!rows.length)ops.insertRow().insertCell().textContent="No matching operations";
+}
+for(const k of Object.keys(report.analytical)){
+ const button=tag($("phases"),"button",label[k]);button.dataset.key=k;button.onclick=()=>{phase=k;render()};
+}
+$("rank").add(new Option("All ranks",""));
+for(const r of report.analytical[phase].ranks)$("rank").add(new Option("Rank "+r.rank,r.rank));
+for(const id of ["rank","filter","sort"])$(id).oninput=render;
+render();
+</script>
+</html>

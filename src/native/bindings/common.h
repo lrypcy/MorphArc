@@ -98,6 +98,7 @@ template <class F> Obj protect(F fn) {
 
 Source source(Obj);
 Decoder config(Obj);
+Obj estimateCost(Obj, Obj);
 Obj runVM(Obj, Obj);
 Obj autotune(Obj, Obj);
 Obj rankPlan(Obj, Obj);

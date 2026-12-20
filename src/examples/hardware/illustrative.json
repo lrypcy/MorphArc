@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "name": "Illustrative shared device",
+  "fp32_gflops": 2000,
+  "fp16_gflops": 4000,
+  "bandwidth_gbps": 100,
+  "launch_us": 5,
+  "link_gbps": 10,
+  "link_latency_us": 20,
+  "shared": true,
+  "capacity_mib": 8192
+}

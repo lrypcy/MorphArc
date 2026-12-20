@@ -9,10 +9,12 @@ from . import Compiler, Interpreter, load, compare, visualize, parity, trace_met
 def parse():
     p = argparse.ArgumentParser(prog="morpharc", description=__doc__)
     cmd = p.add_subparsers(dest="command", required=True)
+    from .cost import register as register_cost
     from .partition_cli import register
 
     from morpharc_experiments.cli import register as register_experiments
 
+    register_cost(cmd)
     register(cmd)
     register_experiments(cmd)
     from morpharc_compiler.assembly import ABIS, PROFILES

@@ -100,6 +100,8 @@ Compare settings and input fingerprints before interpreting speed changes. A pos
 
 ## Guarded parameter sweeps
 
+Estimate a preset with `src/tools/morpharc estimate mlp --recipe --hardware src/examples/hardware/illustrative.json`. For a sweep, add `--hardware PROFILE` to estimate all candidates and enforce capacity. Use `--top-k K` to limit execution while keeping the first eligible reference and ties. Partial calibration keeps all eligible trials. See the [cost model](cost.md) for units and assumptions.
+
 A sweep expands a versioned grid in file order. Validate every configuration before launching workers. Keep the model, inputs, generation length, validation policy and repeat count fixed. Estimate persistent weight and KV bytes from each native rank program. Exclude over-budget layouts before compiling. A dry run must never create a deployment or history entry.
 
 Use the first admitted configuration as the reference. A failed reference invalidates the sweep. Rank only successful trials with matching input identities, matching generated IDs for decoders, or matching FP32 outputs within the matrix tolerance. Retain unsuccessful trials. Save the ordered evidence and export the best eligible configuration for replay. Test both optimization directions, invalid grids, memory exclusions, failed and numerically divergent trials and a local Qwen pipeline search.

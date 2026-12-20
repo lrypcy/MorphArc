@@ -6,6 +6,8 @@ When changing [partition and link](partition.md), keep the C++ interface checks 
 
 Keep repeatable experiments in [versioned JSON recipes](experiments.md). Put shared defaults and named variants in `src/examples/experiments/`. Store local overrides and generated evidence under `build/`. Run `exp show` before launching expensive variants and verify the execution plan and parameter origins.
 
+Maintain the [cost model](cost.md) alongside native lowering. Add a pricing rule and byte-count test for each new decoder instruction. Check collective timing on every participant, separate logical traffic from reservations and keep predicted values out of measured rankings. Revalidate the profile on fresh runs after changing the execution path.
+
 ## Source layout
 
 Keep implementation code, runnable examples and tests under `src/`. Repository-level files configure builds, continuous integration and documentation. Generated artifacts stay under `build/` or the directory selected with `MORPH_BUILD`.

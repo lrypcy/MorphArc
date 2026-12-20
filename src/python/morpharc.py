@@ -151,34 +151,15 @@ class Graph:
         return Runtime(self, path)
 
     def simulate(self, gflops, gbps, launch_us):
-        if (
-            not all(math.isfinite(v) and v > 0 for v in [gflops, gbps])
-            or not math.isfinite(launch_us)
-            or launch_us < 0
-        ):
-            raise ValueError("invalid hardware parameters")
-        clock = 0
-        for out, op, *args in self.nodes:
-            work = (
-                self.size(out)
-                * dict(
-                    matmul=2 * self.shapes[args[0]][1],
-                    add=1,
-                    mul=1,
-                    relu=1,
-                    silu=4,
-                    softmax=5,
-                    add_relu=2,
-                    add_silu=5,
-                    silu_mul=5,
-                )[op]
-            )
-            traffic = 4 * (self.size(out) + sum(map(self.size, args)))
-            bound = max(work / gflops, traffic / gbps) / 1000
+        profile = (gflops, gflops, gbps, launch_us, 1, 0, False)
+        phase = native_core().estimate(profile, False, self._args(), 1)["matrix"]
+        for e in phase["ranks"][0]["nodes"]:
             yield dict(
-                node=out, start_us=clock, ideal_us=bound, estimated_us=bound + launch_us
+                node=e["name"],
+                start_us=e["start_us"],
+                ideal_us=max(e["compute_us"], e["memory_us"]),
+                estimated_us=e["estimated_us"],
             )
-            clock += bound + launch_us
 
 
 class Runtime:
@@ -316,6 +297,14 @@ def main():
 
 
 def __getattr__(name):
+    if name == "hardware":
+        from morpharc_compiler import hardware
+
+        return hardware
+    if name in {"estimate", "calibrate"}:
+        from morpharc_compiler import cost
+
+        return getattr(cost, name)
     if name == "experiments":
         import morpharc_experiments
 
@@ -344,6 +333,8 @@ if __name__ == "__main__":
     import sys
 
     if len(sys.argv) > 1 and sys.argv[1] in {
+        "estimate",
+        "calibrate",
         "experiment",
         "exp",
         "partition",

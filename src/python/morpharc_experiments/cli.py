@@ -35,6 +35,16 @@ def register(commands):
             )
         if name == "sweep":
             p.add_argument(
+                "--hardware",
+                type=Path,
+                help="estimate every candidate with this device profile",
+            )
+            p.add_argument(
+                "--top-k",
+                type=int,
+                help="measure the reference and K best predictions, including ties",
+            )
+            p.add_argument(
                 "--dry-run",
                 action="store_true",
                 help="plan every candidate without running it",
@@ -90,7 +100,12 @@ def execute(a):
             )
         if a.action == "sweep":
             report = sweep(
-                a.recipe, root=a.root, overrides=a.overrides, dry_run=a.dry_run
+                a.recipe,
+                root=a.root,
+                overrides=a.overrides,
+                dry_run=a.dry_run,
+                hardware=a.hardware,
+                top_k=a.top_k,
             )
             if a.dry_run:
                 return json.dumps(report, indent=2)
@@ -98,6 +113,8 @@ def execute(a):
                 f"{i}. {row['value']:.6g} {report['metric']}  {row['run']}  {json.dumps(row['params'])}"
                 for i, row in enumerate(report["ranking"], 1)
             ]
+            if "prediction_warning" in report:
+                lines.insert(0, report["prediction_warning"])
             lines.extend(
                 f"{r['state']}: {r['params']}  {r['reason']}"
                 for r in report["trials"]

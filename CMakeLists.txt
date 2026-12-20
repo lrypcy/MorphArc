@@ -7,6 +7,7 @@ add_library(morph_compiler STATIC
   src/native/compiler/assembly.cpp
   src/native/compiler/mlir.cpp
   src/native/compiler/bytecode.cpp
+  src/native/compiler/cost.cpp
   src/native/compiler/decoder.cpp
   src/native/compiler/partition.cpp
   src/native/compiler/reshard.cpp
@@ -43,7 +44,7 @@ add_test(NAME native_compiler COMMAND compiler_tests)
 
 if(MORPH_BUILD_PYTHON)
   find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter Development.Module)
-  Python3_add_library(_morpharc_core MODULE src/native/bindings/python.cpp src/native/bindings/runtime.cpp src/native/bindings/partition.cpp)
+  Python3_add_library(_morpharc_core MODULE src/native/bindings/python.cpp src/native/bindings/runtime.cpp src/native/bindings/partition.cpp src/native/bindings/cost.cpp)
   target_compile_definitions(_morpharc_core PRIVATE Py_LIMITED_API=0x030a0000)
   target_link_libraries(_morpharc_core PRIVATE morph_runtime)
   add_test(NAME integration COMMAND ${Python3_EXECUTABLE} -m unittest discover -s src/tests -v)

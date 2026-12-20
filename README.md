@@ -12,6 +12,10 @@ All implementation and test code lives under [src/](src/). The [directory guide]
 
 Open the [guide](docs/index.md), [interactive graph debugger](docs/debugging.md), [model editing and ONNX export](docs/editing.md), [development workflow](docs/development.md) or [validation results](docs/testing.md). To use search and section navigation, [run the local MkDocs site](docs/development.md#run-the-documentation-site).
 
+## Estimate a workload
+
+After the Release build, run `src/tools/morpharc estimate mlp --recipe --hardware src/examples/hardware/illustrative.json --out build/mlp-cost.html`. Open the local report to inspect operation costs. The [cost model](docs/cost.md) also estimates Qwen prefill, cached decode, rank memory and communication before packing. Use [local measurements](docs/status.md#cost-model-validation) to calibrate a profile and check its prediction errors.
+
 ## Configure and compare experiments
 
 After building, run a [versioned experiment](docs/experiments.md) with the CLI or `morpharc.experiments`. The MLP example works without downloaded checkpoints.

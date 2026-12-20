@@ -1,6 +1,9 @@
+#include "cost.h"
 #include "partition.h"
 #include <algorithm>
+#include <cmath>
 #include <iostream>
+#include <limits>
 
 namespace {
 using namespace arc;
@@ -17,11 +20,23 @@ template <class E = std::invalid_argument, class F> void reject(F f) {
   throw std::runtime_error("expected invalid input to fail");
 }
 
+constexpr Hardware device{100, 200, 50, 3, 10, 2, false};
+
 void matrix() {
   Source src{
       {{"x", {3, 5}}, {"b", {1, 5}}},
       {{"a", "add", "x", "b"}, {"y", "relu", "a"}, {"dead", "relu", "x"}},
       "y"};
+  auto phase = estimate(src, device);
+  auto &events = phase.ranks.at(0).nodes;
+  expect(events.size() == 2 && events[0].bytes == 140 &&
+             events[0].flops == 15 &&
+             std::abs(events[1].start - 3.0028) < 1e-10,
+         "incorrect broadcast cost");
+  reject([&] { estimate(src, device, 0); });
+  auto bad = device;
+  bad.linkGBs = std::numeric_limits<double>::infinity();
+  reject([&] { estimate(src, bad); });
   auto pieces = splitGraph(src, {1});
   expect(pieces[0].outputs == vector<string>{"a"} &&
              pieces[1].inputs.size() == 1,
@@ -48,6 +63,11 @@ void matrix() {
          "incorrect debug arena");
   src.nodes = {
       {"a", "relu", "x"}, {"b2", "relu", "x"}, {"y", "mul", "a", "b2"}};
+  auto parallel = estimate(src, device, 2);
+  auto &fork = parallel.ranks[0].nodes;
+  expect(parallel.latency < estimate(src, device).latency &&
+             fork[1].start == 0 && fork[2].start == fork[0].duration(),
+         "worker schedule violates data dependencies");
   auto cse = run(verify(src), {"cse"}).back().graph;
   auto &y = cse.values[cse.output];
   expect(y.a == y.b && y.offset != cse.values[y.a].offset,
@@ -104,7 +124,40 @@ void decoder() {
   reject([&] { arc::link(d, parts); });
   parts[1] = parts[0];
   reject([&] { arc::link(d, parts); });
+  auto shared = device;
+  shared.shared = true;
+  auto hybrid = estimate(d, device, {5, 4, 5});
+  expect(hybrid.prefill.ranks.size() == 4 && hybrid.decode.latency > 0 &&
+             hybrid.prefill.latency <
+                 estimate(d, shared, {5, 4, 5}).prefill.latency,
+         "invalid shared-device scheduling");
+  for (auto &r : hybrid.prefill.ranks) {
+    expect(r.nodes.back().op == "token_sync" &&
+               r.nodes.back().start ==
+                   hybrid.prefill.ranks.front().nodes.back().start,
+           "unsynchronized hybrid ranks");
+  }
+  reject([&] { estimate(d, device, {32, 2, 32}); });
   d.tp = 1;
+  auto cost = estimate(d, device, {5, 1, 5});
+  const NodeCost *send = nullptr;
+  double busy = 0;
+  for (auto &r : cost.prefill.ranks)
+    for (auto &e : r.nodes) {
+      if (e.op == "send")
+        send = &e;
+      if (e.op == "recv") {
+        expect(send && send->transfer == 5 * 512 * 2 &&
+                   send->start == e.start && e.network == send->network,
+               "incorrect pipeline transfer");
+        continue;
+      }
+      if (e.op != "token_sync" || r.rank == 1)
+        busy += e.duration();
+    }
+  expect(send && std::abs(busy - cost.prefill.latency) < 1e-9 &&
+             cost.decode.ranks.empty(),
+         "double charged pipeline transfer or token sync");
   auto pipeline = partition(d);
   auto transfers = arc::link(d, pipeline);
   expect(transfers.size() == 1 && transfers[0].to == 1 &&

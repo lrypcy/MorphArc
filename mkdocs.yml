@@ -44,6 +44,7 @@ nav:
   - Design:
       - Graph compiler: init.md
       - Native runtime and assembly: runtime.md
+      - Cost model: cost.md
       - Decoder and parallelism: llm.md
       - Partition, link and reshard: partition.md
       - Editing and ONNX: editing.md

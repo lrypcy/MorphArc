@@ -2,6 +2,21 @@
 
 See the [compiler guide](init.md) for architecture, [decoder results](llm.md) for the seven-case model suite and [raw model data](results/smollm2.json) for token IDs, error thresholds and timings.
 
+## Cost model validation
+
+The [cost model](cost.md) used the illustrative shared-device rates and a separate fitted ratio per workload and phase. One Apple M1 Pro running MLX 0.31.0 executed all FP16 workloads. Two ranks ran as local processes on the same chip. Each run used five input IDs, eight generated IDs, one warmup and five timed requests. TTFT is the median time to the first token. Throughput divides the 35 cached tokens by total cached time. The calibration round ran in table order and the second round in reverse. Every pair produced identical token IDs.
+
+| Workload | Raw TTFT ms | Fitted ms | Measured ms | Raw tok/s | Fitted tok/s | Measured tok/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Qwen2.5-0.5B single | 11.33 | 18.67 | 18.03 | 88.90 | 111.21 | 112.20 |
+| Qwen2.5-0.5B PP2 cut 10 | 11.39 | 24.71 | 21.99 | 88.43 | 89.03 | 92.73 |
+| Qwen2.5-0.5B TP2 | 14.72 | 62.48 | 62.62 | 68.58 | 34.42 | 34.80 |
+| Qwen3-1.7B single | 36.18 | 50.44 | 49.96 | 27.76 | 40.68 | 41.90 |
+
+Across four workloads, mean absolute percentage error against the second round fell from 47.36% to 4.29% for TTFT and from 39.05% to 2.22% for throughput. PP2 TTFT still differed by 12.37%. Each scope used one calibration run, so the fitted value reproduces its first measurement. This tests repeatability at a fixed workload. It says little about new prompt lengths, other devices or unseen architectures. See [timing samples](results/cost.json) and [reproduction instructions](testing.md#cost-model-checks).
+
+A subsequent [cut sweep](results/cost-cuts.json) applied the cut 10 calibration to cuts 10, 12 and 14. All predicted 89.03 tokens/s because their aggregate serial work and transfer size were equal. With top K set to one, the tie rule retained all three. They measured 89.91, 71.04 and 87.38 tokens/s respectively. Cut 20 exceeded the 700 MiB per-rank limit. All executed cuts produced the same eight IDs and passed the FP32 output check with relative L2 of 0.002374. Each had five intermediate alerts at 0.02 with strict node gating disabled. The difference from the earlier sweep below illustrates variability in short timing runs. Use measurements to select the cut.
+
 ## Qwen2.5 pipeline sweep
 
 A [guarded sweep](experiments.md#guarded-parameter-sweeps) varied the first layer of the second stage on one Apple M1 Pro with two local MLX Ring ranks. All trials used FP16, a capacity of 512, the same five input IDs, one warmup and five timed eight-token generations. The 700 MiB per-rank limit covers estimated resident weights and reserved KV cache. The successful manifests agreed with those estimates. Generation time excludes packing, startup and parity checks.
@@ -81,4 +96,4 @@ Priorities include persistent Metal buffers, transfer profiling, multi-host test
 
 ## Release checks
 
-The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 76 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.
+The Release build and CTest passed locally. With TEST_METAL=1, both native test executables and all 83 Python tests passed. Both ranks rejected mismatched requests and missing artifacts. After the seven-case decoder suite, a separate six-rank hybrid replay reproduced all eight expected token IDs.
